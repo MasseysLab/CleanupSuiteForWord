@@ -61,7 +61,7 @@ class CapitalizationSmartRepairTests(unittest.TestCase):
             "Private Function TokenContainsLetter(ByVal tokenText As String) As Boolean",
             "IsFinalHeadingWord(textValue, i)",
             "If TokenContainsLetter(token) Then",
-            "token = ApplyHeadingMajorWordCase(token)",
+            "token = ApplyHeadingMajorWordCaseWithContext(token, textValue, i, wordIndex, protectAcronyms, protectNames)",
             "headingWordCount = CountHeadingWords(headingCandidate)",
             "CountHeadingCaseWords headingCandidate, titleWords, uppercaseWords",
             "titleWords >= headingWordCount - 1",
@@ -92,10 +92,10 @@ class CapitalizationSmartRepairTests(unittest.TestCase):
         smoke = read("src/modules/modAlphaSmokeRunner.bas")
 
         for snippet in [
-            "headingLike = styleHeadingLike Or IsLikelyHeadingText(textValue)",
+            "headingLike = (styleHeadingLike Or IsLikelyHeadingText(textValue)) And Not questionLike",
             "If headingLike And Not useHeadingHeuristics Then",
             "SmartRepairParagraph = textValue",
-            "working = ApplyHeadingCase(working, titleCaseParentheticalText)",
+            "working = ApplyHeadingCase(working, titleCaseParentheticalText, protectAcronyms, protectNames)",
             "RestoreOriginalParentheticalText(textValue, working)",
             "Private Function ApplyBalancedParentheticalHeadingCase(",
             "Private Function MatchingClosingParenthesis(",
@@ -151,6 +151,7 @@ class CapitalizationSmartRepairTests(unittest.TestCase):
             "Public Function SmokeSmartRepairHeadingText(",
             "If lowerDotSegment Then",
             "If Not startsLowerDotSegment Then",
+            "resultText = resultText & LCase$(token)",
         ]:
             with self.subTest(snippet=snippet):
                 self.assertIn(snippet, form)
@@ -162,6 +163,8 @@ class CapitalizationSmartRepairTests(unittest.TestCase):
             '"Initials A.B., P.O.Box, and path Example.com/MyPath stay readable."',
             '"Resources at JW.Org and Example.COM"',
             '"Resources at JW.org and Example.com"',
+            '"Copy.AI and Example.COM"',
+            '"Copy.ai and Example.com"',
         ]:
             with self.subTest(snippet=snippet):
                 self.assertIn(snippet, smoke)
@@ -294,6 +297,24 @@ class CapitalizationSmartRepairTests(unittest.TestCase):
             '"openai|OpenAI"',
             '"powershell|PowerShell"',
             '"macos|macOS"',
+            '"IBM|IBM"',
+            '"SAP|SAP"',
+            '"HANA|HANA"',
+            '"ML|ML"',
+            '"LLM|LLM"',
+            '"ETL|ETL"',
+            '"watsonx|watsonx"',
+            '"automl|AutoML"',
+            '"tensorflow|TensorFlow"',
+            '"datarobot|DataRobot"',
+            '"BI|BI"',
+            '"DL|DL"',
+            '"EDUCBA|EDUCBA"',
+            '"SVM|SVM"',
+            '"KNN|KNN"',
+            '"numpy|NumPy"',
+            '"qlikview|QlikView"',
+            '"leetcode|LeetCode"',
         ]:
             with self.subTest(expected=expected):
                 self.assertIn(expected, form)
@@ -307,7 +328,137 @@ class CapitalizationSmartRepairTests(unittest.TestCase):
 
         self.assertIn('"DNA, RNA, mRNA, ATP, MRI, PDF, and XLSX remain protected."', smoke)
         self.assertIn('"OpenAI uses GitLab, PowerShell, and macOS."', smoke)
+        self.assertIn('"IBM uses SAP HANA, ML, LLM, NLP, ETL, and MLOps."', smoke)
+        self.assertIn('"TensorFlow, AutoML, DataRobot, and GenAI Tools"', smoke)
         self.assertIn('"Meet at Main Ave. near the park."', smoke)
+
+    def test_table_text_and_distinctive_heading_case_are_preserved(self):
+        form = read("src/forms/frmCapitalizationCleanup.bas")
+        smoke = read("src/modules/modAlphaSmokeRunner.bas")
+
+        for snippet in [
+            "Public Function SmokeSmartRepairTableText(",
+            "Optional ByVal insideTable As Boolean = False",
+            "Optional ByVal insideList As Boolean = False",
+            "And Not questionLike And Not insideTable And Not insideList",
+            "insideTable = p.Range.Information(wdWithInTable)",
+            "insideList = ParagraphUsesListFormatting(p)",
+            "Private Function HasDistinctiveMixedCase(",
+            "ApplyHeadingMajorWordCase = ProperWordTokenCase(tokenText)",
+            "canonical = CanonicalProtectedToken(tokenText, False, protectAcronyms, protectNames)",
+        ]:
+            with self.subTest(snippet=snippet):
+                self.assertIn(snippet, form)
+
+        for snippet in [
+            '"Voice-Based Virtual Assistant"',
+            '"Research / Real-Time Knowledge"',
+            '"IBM watsonx"',
+            '"SAP HANA Cloud"',
+            '"Developer-Centered AI and Voice-Based Tools"',
+        ]:
+            with self.subTest(smoke=snippet):
+                self.assertIn(snippet, smoke)
+
+    def test_numbered_fragments_lists_labels_and_cross_paragraph_continuations_are_conservative(self):
+        form = read("src/forms/frmCapitalizationCleanup.bas")
+        smoke = read("src/modules/modAlphaSmokeRunner.bas")
+
+        for snippet in [
+            "Public Function SmokeSmartRepairListText(",
+            "Public Function SmokeSmartRepairContinuationText(",
+            "Private Function ParagraphUsesListFormatting(",
+            "Private Function ShouldPreserveLowercaseParagraphStart(",
+            "preserveLowercaseStart = ShouldPreserveLowercaseParagraphStart(original, previousParagraphText)",
+            "capNext = Not preserveLowercaseStart",
+            'If capNext And currentChar Like "[0-9]" Then',
+            "Private Function IsUppercaseNumberedHeadingLabel(",
+            "ApplyHeadingMajorWordCaseWithContext(",
+        ]:
+            with self.subTest(snippet=snippet):
+                self.assertIn(snippet, form)
+
+        for snippet in [
+            '"YEAR 1 " & ChrW$(8212) & " Foundations & Core Technical Skills"',
+            '"Quarter 3 " & ChrW$(8212) & " Data Visualization & BI Tools"',
+            '"Power BI Essentials"',
+            '"Build 2" & ChrW$(8211) & "3 ML portfolio projects"',
+            '"Apply to 50" & ChrW$(8211) & "100 roles"',
+            '"12" & ChrW$(8211) & "20 portfolio projects"',
+            '"3 capstone projects"',
+            '"Mastery of Python, SQL, ML, DL, Big Data, Cloud"',
+            '"develop a portfolio of real-world projects,"',
+            '"and achieve career readiness over three years."',
+        ]:
+            with self.subTest(smoke=snippet):
+                self.assertIn(snippet, smoke)
+
+    def test_predominantly_uppercase_multiline_ocr_blocks_fail_closed(self):
+        form = read("src/forms/frmCapitalizationCleanup.bas")
+        smoke = read("src/modules/modAlphaSmokeRunner.bas")
+
+        for snippet in [
+            "If IsPredominantlyUppercaseOCRBlock(textValue) Then",
+            "Private Function IsPredominantlyUppercaseOCRBlock(",
+            "If letterCount < 40 Then Exit Function",
+            "If lineBreakCount < 3 And letterCount < 200 Then Exit Function",
+            "upperCount / letterCount >= 0.8",
+        ]:
+            with self.subTest(snippet=snippet):
+                self.assertIn(snippet, form)
+
+        for snippet in [
+            "Dim nasaOCRBlock As String",
+            '"PRECISION MEASUREMENTS AND INSTRUMENTS CORPORATION"',
+            '"NORTHROP GRUMMAN (FORMERLY ORBITAL ATK)"',
+            '"NASA\'S GLENN RESEARCH CENTER"',
+            '"Capitalization Fixer partially title-cased a predominantly uppercase multiline OCR block."',
+            "Dim nasaOCRContinuousBlock As String",
+            'Replace(nasaOCRBlock & nasaOCRBlock, Chr$(11), "")',
+            '"Capitalization Fixer partially title-cased a long continuous uppercase OCR paragraph."',
+        ]:
+            with self.subTest(smoke=snippet):
+                self.assertIn(snippet, smoke)
+
+    def test_questions_references_abbreviations_and_emphasis_use_context_safeguards(self):
+        form = read("src/forms/frmCapitalizationCleanup.bas")
+        smoke = read("src/modules/modAlphaSmokeRunner.bas")
+
+        for snippet in [
+            "questionLike = ContainsQuestionSentence(textValue)",
+            "And Not questionLike",
+            "working = ApplyQuestionSentenceCase(",
+            "Private Function ApplyQuestionSentenceCase(",
+            "Private Function QuestionTokenIsProtected(",
+            "Private Function QuestionTokenIsInsideProtectedSpan(",
+            "Private Function IsQuestionSpecificProtectedToken(",
+            "If Len(lettersOnly) < 4 Then Exit Function",
+            "If ContainsQuestionSentence(headingCandidate) Then Exit Function",
+            "Private Function NormalizeIntrinsicLowercaseAbbreviations(",
+            'Array("i.e.", "e.g.", "a.k.a.")',
+            "Private Function IsPublicationReferenceLeadAt(",
+            'PublicationReferenceTokenHasYearCode(tokenText, "w")',
+            "Private Function UppercaseTokenHasUppercaseNeighbor(",
+            "Private Function IsMostlyUppercaseText(",
+        ]:
+            with self.subTest(snippet=snippet):
+                self.assertIn(snippet, form)
+
+        for snippet in [
+            '"What is Love? 1 Cor 13:4-8"',
+            '"What is love? 1 Cor 13:4-8"',
+            '"What should we hate? Prov 6:16-19"',
+            '"Do you love Jehovah?"',
+            '"Do you pray often to Him?"',
+            '""The Truth""',
+            '"Have you read Jehovah\'s Witnesses\' publications?"',
+            '"(i.e., Answering)"',
+            '"What makes it true? (w26 Jan. p.27 par.1)"',
+            "NEVER COMPROMISE THAT GOAL",
+            "STOP IT IMMEDIATELY!",
+        ]:
+            with self.subTest(smoke=snippet):
+                self.assertIn(snippet, smoke)
 
 
 if __name__ == "__main__":

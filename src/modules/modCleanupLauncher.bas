@@ -1,13 +1,26 @@
 Option Explicit
-Public Const SUITE_VERSION As String = "0.9.3-beta-vba-final"
+Public Const SUITE_VERSION As String = "0.9.4"
 Public gRibbon As Object   ' IRibbonUI -- stored for optional Invalidate calls
-Sub ShowCleanupSuiteLauncher()
+Public Sub CleanupSuiteOpenFromRibbon(ByVal control As Office.IRibbonControl)
+    ShowCleanupSuiteLauncher
+End Sub
+
+Public Sub ShowCleanupSuiteLauncher()
+    If Not CaptureCleanupTargetDocument() Then
+        MsgBox "Open the document you want to clean before starting CleanupSuite.", vbInformation, "CleanupSuite"
+        Exit Sub
+    End If
+    frmCleanupSuiteLauncher.Show
+End Sub
+Public Sub ShowCleanupSuiteLauncherForTarget()
+    If Not ActivateCleanupTargetDocument() Then Exit Sub
     frmCleanupSuiteLauncher.Show
 End Sub
 Public Sub RibbonOnLoad(ribbon As Object)
     Set gRibbon = ribbon
 End Sub
 Public Sub AutoExec()
+    If Environ$("CLEANUPSUITE_SUPPRESS_AUTOEXEC") = "1" Then Exit Sub
     ScheduleCleanupSuiteUpdateCheck
 End Sub
 Public Sub AutoOpen()

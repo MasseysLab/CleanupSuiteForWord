@@ -47,7 +47,8 @@ function Get-ControlsForForm {
     switch ($FormName) {
         "frmPreviewActions" {
             return @(
-                "cmdPreviousChange", "cmdPreviousPage", "cmdNextPage", "cmdNextChange", "lblButtonMeasure"
+                "cmdPreviousChange", "cmdPreviousPage", "cmdNextPage", "cmdNextChange",
+                "cmdReviewDetails", "lblReviewContext", "lblButtonMeasure"
             )
         }
         "frmCapitalizationCleanup" {
@@ -375,6 +376,9 @@ function Remove-ObsoleteComponents {
     param([object]$Document)
 
     $obsoleteComponentNames = @(
+        "modHybridJson",
+        "modHybridBridge",
+        "modCleanupSuiteInstaller",
         "frmMetadataScrubber",
         "UserForm1",
         "UserForm2",
@@ -528,8 +532,7 @@ $sourceItems = @(
     @{ Path = (Join-Path $RepoRoot "src\modules\modCleanupHelpers.bas"); ComponentName = "modCleanupHelpers" },
     @{ Path = (Join-Path $RepoRoot "src\modules\modCleanupLauncher.bas"); ComponentName = "modCleanupLauncher" },
     @{ Path = (Join-Path $RepoRoot "src\modules\modMetaDataSuite.bas"); ComponentName = "modMetaDataSuite" },
-    @{ Path = (Join-Path $RepoRoot "src\modules\modUpdateChecker.bas"); ComponentName = "modUpdateChecker" },
-    @{ Path = (Join-Path $RepoRoot "src\installer\installer.bas"); ComponentName = "modCleanupSuiteInstaller" }
+    @{ Path = (Join-Path $RepoRoot "src\modules\modUpdateChecker.bas"); ComponentName = "modUpdateChecker" }
 )
 
 $sourceItems = foreach ($item in $sourceItems) {
@@ -552,11 +555,16 @@ if ($TargetDocPaths.Count -gt 0) {
 $word = $null
 try {
     $word = New-Object -ComObject Word.Application
+    $word.AutomationSecurity = 3
     $word.Visible = $false
     $word.DisplayAlerts = 0
 
     foreach ($targetDoc in $targetDocs) {
-        $tempPath = Join-Path $env:TEMP ([IO.Path]::GetRandomFileName() + ".docm")
+        $targetExtension = [IO.Path]::GetExtension($targetDoc)
+        if ([string]::IsNullOrWhiteSpace($targetExtension)) {
+            $targetExtension = ".docm"
+        }
+        $tempPath = Join-Path $env:TEMP ([IO.Path]::GetRandomFileName() + $targetExtension)
         Copy-Item -LiteralPath $targetDoc -Destination $tempPath -Force
 
         $document = $null

@@ -5,7 +5,7 @@ signature can still be installed, but Windows cannot use a certificate to prove
 who published that downloaded file. These steps preserve Windows protections
 while letting the user make an informed, one-time choice.
 
-Use this guide for the current unsigned **0.9.3 Stable VBA-only Setup** or a
+Use this guide for the current unsigned **0.9.4 Stable VBA-only Setup** or a
 future release whose official release page explicitly labels Setup **unsigned**
 and publishes its Setup SHA-256. The current `0.9.5-beta` hybrid candidate still
 requires valid signatures and will refuse an unsigned production installation
@@ -38,7 +38,8 @@ If Windows shows **Windows protected your PC**:
 2. Select **More info**.
 3. Confirm that the displayed app name is
    `CleanupSuiteForWord-Setup.exe`. An unsigned release may display **Unknown
-   publisher**; the verified hash is what ties this exact file to the release.
+   publisher**. A matching hash verifies the file matches the published bytes,
+   not the publisher's identity or the absence of malware.
 4. Select **Run anyway** only after all checks pass.
 5. In CleanupSuite Setup, review the detected state and choose **Install**,
    **Update**, or **Repair/Reinstall** as appropriate.
@@ -57,14 +58,18 @@ Use this method only when the release is explicitly labeled **standalone** or
 2. Verify its published SHA-256 and scan it with Microsoft Defender.
 3. Close Word.
 4. If File Explorer shows an **Unblock** checkbox in the file's **Properties**,
-   select **Unblock**, then **Apply** and **OK**.
+   use **Unblock** only on this verified file, and only if your policy permits it.
+   Choose **Apply** and **OK**. Stop if Defender reports a threat.
 5. Copy `CleanupSuite.dotm` to:
 
    ```text
    %APPDATA%\Microsoft\Word\STARTUP
    ```
 
-6. Reopen Word and select **CleanupSuite** on the ribbon.
+6. Reopen Word, open a document, and select **Home > Cleanup Tools > CleanupSuite**.
+
+Microsoft guidance: [SmartScreen reputation](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
+and [Office files from the internet](https://learn.microsoft.com/microsoft-365-apps/security/internet-macros-blocked).
 
 Do not use this template-only method for a hybrid release. Hybrid CleanupSuite
 versions require Setup to install the matched template, analysis engine,

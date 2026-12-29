@@ -179,7 +179,7 @@ Public Sub InitializeMetadataDashboard(ByVal frm As Object)
     End If
 
     If Len(mDashboardTargetPath) > 0 Then
-        RefreshMetadataDashboardQuickScan frm
+        RefreshMetadataDashboardQuickScan frm, mDashboardTargetPath
     Else
         UpdateDashboardDisplay frm
         SetDashboardOverallState frm, "WAIT", "Open or save a Word document, or choose Audit Another Document."
@@ -410,15 +410,12 @@ Private Sub HideLegacyAuthorClearPanel(ByVal frm As Object)
     On Error GoTo 0
 End Sub
 
-Public Sub RefreshMetadataDashboardQuickScan(ByVal frm As Object)
+Public Sub RefreshMetadataDashboardQuickScan(ByVal frm As Object, Optional ByVal explicitPath As String = "")
     Dim filePath As String
 
-    filePath = ResolvePreferredDocxTarget(vbNullString, False)
-    If Len(filePath) = 0 And Len(mDashboardTargetPath) > 0 Then
-        If FileExists(mDashboardTargetPath) And IsSupportedDocxPath(mDashboardTargetPath) Then
-            filePath = mDashboardTargetPath
-        End If
-    End If
+    filePath = explicitPath
+    If Len(filePath) = 0 Then filePath = ResolvePreferredDocxTarget(vbNullString, False)
+    frm.Caption = "MetaDataSuite"
     If Len(filePath) = 0 Then
         mDashboardTargetPath = vbNullString
         ResetDashboardState
@@ -432,7 +429,12 @@ Public Sub RefreshMetadataDashboardQuickScan(ByVal frm As Object)
     UpdateDashboardDisplay frm
     SetDashboardOverallState frm, "RUN", "Running quick checks..."
 
+    frm.Caption = "MetaDataSuite: " & GetFileNameFromPath(filePath)
     QuickAuditDocx filePath, mDashboardQuickReport, frm
+    If Not mDashboardQuickReport.IsZip Then
+        SetDashboardOverallState frm, "ERROR", "Package unavailable. Save a local Word copy and refresh."
+        Exit Sub
+    End If
     mDashboardHasQuickReport = True
     UpdateDashboardDisplay frm
     SetDashboardOverallState frm, "DONE", "Quick checks complete."
@@ -445,7 +447,7 @@ Public Sub PickMetadataDashboardTarget(ByVal frm As Object)
     If Len(filePath) = 0 Then Exit Sub
 
     mDashboardTargetPath = filePath
-    RefreshMetadataDashboardQuickScan frm
+    RefreshMetadataDashboardQuickScan frm, filePath
 End Sub
 
 Public Sub ApplyMetadataDashboardVisibility(ByVal frm As Object)
@@ -556,7 +558,7 @@ Public Sub ShowAuthorMetadataClearWorkflow(ByVal frm As Object, ByVal removalLev
 
     ApplyAuthorMetadataRemoval filePath, normalizedLevel
     ResetDashboardState
-    RefreshMetadataDashboardQuickScan frm
+    RefreshMetadataDashboardQuickScan frm, filePath
     MsgBox "Selected author metadata cleanup has been applied and the document was saved.", _
            vbInformation, "Clear Author Metadata"
 End Sub
@@ -590,7 +592,8 @@ End Sub
 Public Sub SafeEditMetadataDashboardTarget(ByVal frm As Object)
     Dim filePath As String
 
-    filePath = ResolvePreferredDocxTarget(mDashboardTargetPath, False)
+    If Not mDashboardHasQuickReport Then Exit Sub
+    filePath = mDashboardTargetPath
     If Len(filePath) = 0 Then Exit Sub
 
     mDashboardTargetPath = filePath
@@ -600,7 +603,8 @@ End Sub
 Public Sub GroupEditMetadataDashboardTarget(ByVal frm As Object)
     Dim filePath As String
 
-    filePath = ResolvePreferredDocxTarget(mDashboardTargetPath, False)
+    If Not mDashboardHasQuickReport Then Exit Sub
+    filePath = mDashboardTargetPath
     If Len(filePath) = 0 Then Exit Sub
 
     mDashboardTargetPath = filePath
@@ -642,7 +646,8 @@ Public Sub RunMetadataDashboardSmokeTest(Optional ByVal explicitTargetPath As St
     smokeStage = "configure-form"
     ConfigureDashboardDefaults frm
     smokeStage = "quick-scan"
-    RefreshMetadataDashboardQuickScan frm
+    RefreshMetadataDashboardQuickScan frm, filePath
+    If Not mDashboardHasQuickReport Then Err.Raise 5, , "Unable to audit the requested package."
 
     If runMetadataInvestigation Then
         smokeStage = "metadata-investigation"
@@ -717,6 +722,7 @@ Private Sub RunDocxMetadataAuditForFile(ByVal filePath As String)
     BeginCleanupProgress "MetaDataSuite", "Preparing DOCX audit"
 
     report = AuditDocx(filePath)
+    If Not report.IsZip Then Err.Raise 5, , "The file could not be read as a Word package."
     reportText = BuildReportText(report)
     mLastAuditSourcePath = filePath
     mLastAuditReportText = reportText
@@ -2359,7 +2365,7 @@ Public Sub ClearMetadataDashboardSharingProperties(ByVal frm As Object)
     ApplyClearSharingProperties doc
     doc.Save
     MsgBox "Sharing properties were cleared.", vbInformation, "Clear Sharing Properties"
-    If Not frm Is Nothing Then RefreshMetadataDashboardQuickScan frm
+    If Not frm Is Nothing Then RefreshMetadataDashboardQuickScan frm, filePath
 
 ClearExit:
     If closeWhenDone And Not doc Is Nothing Then doc.Close SaveChanges:=False
@@ -3362,51 +3368,83 @@ Private Function CreateTempFolder() As String
     Dim fso As Object
     Dim tmp As String
     Set fso = CreateObject("Scripting.FileSystemObject")
-    tmp = Environ$("TEMP") & "\DocxMetadataAudit_" & Replace(Format(Now, "yyyymmddhhnnss"), ":", "")
-    If Not fso.FolderExists(tmp) Then fso.CreateFolder tmp
+    tmp = fso.BuildPath(fso.GetSpecialFolder(2).Path, "DocxMetadataAudit_" & fso.GetTempName)
+    fso.CreateFolder tmp
     CreateTempFolder = tmp
 End Function
 
 Private Function UnzipDocx(ByVal docxPath As String, ByVal destDir As String) As Boolean
-    Dim psCommand As String
-    Dim shell As Object
-    Dim result As Long
-    Dim docxZipPath As String
-
-    docxZipPath = destDir & "\source.zip"
-
-    psCommand = "powershell -ExecutionPolicy Bypass -NoProfile -Command " & Chr(34) & _
-               "$ErrorActionPreference='Stop'; " & _
-               "Import-Module Microsoft.PowerShell.Archive -ErrorAction Stop; " & _
-               "Copy-Item -LiteralPath '" & docxPath & "' -Destination '" & docxZipPath & "' -Force; " & _
-               "Expand-Archive -LiteralPath '" & docxZipPath & "' -DestinationPath '" & destDir & "' -Force" & Chr(34)
-
-    Set shell = CreateObject("WScript.Shell")
-    result = shell.Run(psCommand, 0, True)
-    UnzipDocx = (result = 0)
+    UnzipDocx = RunPackageOperation(docxPath, destDir, False)
+    If Not UnzipDocx Then DeleteFolder destDir
 End Function
 
 Private Function RepackDocx(ByVal sourceFolder As String, ByVal outputPath As String) As Boolean
-    Dim psCommand As String
-    Dim shell As Object
-    Dim result As Long
-    Dim tempZip As String
+    If IsOpenDocumentPath(outputPath) Or IsRunningMacroHostPath(outputPath) Then Exit Function
+    RepackDocx = RunPackageOperation(outputPath, sourceFolder, True)
+End Function
 
-    tempZip = sourceFolder & "\repacked.zip"
+Private Function RunPackageOperation(ByVal target As String, ByVal folder As String, ByVal rebuild As Boolean) As Boolean
+    Dim runner As Object, env As Object, command As String
+    On Error GoTo Finish
+    Set runner = CreateObject("WScript.Shell")
+    Set env = runner.Environment("Process")
+    ' Pass file names as data, including apostrophes and brackets.
+    env("CleanupSuitePackage094") = target
+    env("CleanupSuiteFolder094") = folder
+    command = "powershell.exe -NoProfile -NonInteractive -Command " & Chr$(34) & _
+              "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; " & _
+              "$p=$env:CleanupSuitePackage094; $d=$env:CleanupSuiteFolder094; "
+    If rebuild Then
+        command = command & _
+            "$tmp=$p+'.'+[IO.Path]::GetRandomFileName(); try { " & _
+            "[IO.File]::Delete([IO.Path]::Combine($d,'00_METADATA_EDIT_GUIDE.txt')); " & _
+            "$zip=[IO.Compression.ZipFile]::Open($tmp,'Create'); try {" & _
+            "foreach($f in [IO.Directory]::EnumerateFiles($d,'*','AllDirectories')){" & _
+            "$name=$f.Substring($d.Length+1).Replace('\','/'); " & _
+            "$null=[IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$f,$name)}" & _
+            "} finally {$zip.Dispose()}; " & _
+            "$z=[IO.Compression.ZipFile]::OpenRead($tmp); try { " & _
+            "foreach($k in '[Content_Types].xml','_rels/.rels','word/document.xml'){if(!$z.GetEntry($k)){throw 'Missing part'}}; " & _
+            "foreach($e in $z.Entries){if($e.FullName -match '\.(xml|rels)$'){" & _
+            "$s=$e.Open();try{$r=[Xml.XmlReader]::Create($s);try{while($r.Read()){}}finally{$r.Dispose()}}finally{$s.Dispose()}}}" & _
+            "} finally {$z.Dispose()}; [IO.File]::Replace($tmp,$p,$p+'.metadata-backup-'+[guid]::NewGuid()+'.bak')" & _
+            "} finally {[IO.File]::Delete($tmp)}"
+    Else
+        command = command & "[IO.Compression.ZipFile]::ExtractToDirectory($p,$d); " & _
+            "if(![IO.File]::Exists([IO.Path]::Combine($d,'[Content_Types].xml'))){throw 'Not a Word package'}"
+    End If
+    RunPackageOperation = (runner.Run(command & Chr$(34), 0, True) = 0)
+Finish:
     On Error Resume Next
-    Kill tempZip
-    On Error GoTo 0
+    env.Remove "CleanupSuitePackage094"
+    env.Remove "CleanupSuiteFolder094"
+End Function
 
-    psCommand = "powershell -ExecutionPolicy Bypass -NoProfile -Command " & Chr(34) & _
-               "$ErrorActionPreference='Stop'; " & _
-               "Import-Module Microsoft.PowerShell.Archive -ErrorAction Stop; " & _
-               "if (Test-Path '" & tempZip & "') { Remove-Item '" & tempZip & "' -Force }; " & _
-               "Compress-Archive -Path '" & sourceFolder & "\\*' -DestinationPath '" & tempZip & "' -Force; " & _
-               "Copy-Item '" & tempZip & "' -Destination '" & outputPath & "' -Force" & Chr(34)
-
-    Set shell = CreateObject("WScript.Shell")
-    result = shell.Run(psCommand, 0, True)
-    RepackDocx = (result = 0)
+Public Function RunPackageRoundTripSmoke(ByVal original As String) As String
+    Dim fso As Object, temp As String, work As String, testPath As String
+    On Error GoTo Failed
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    temp = CreateTempFolder()
+    testPath = temp & "\Word's [sample].docx"
+    fso.CopyFile original, testPath, False
+    work = CreateTempFolder()
+    If Not UnzipDocx(testPath, work) Then Err.Raise 5, , "Extraction failed."
+    WritePackageMetadataEditGuide work, testPath
+    If Not RepackDocx(work, testPath) Then Err.Raise 5, , "Rebuild failed."
+    If fso.GetFolder(temp).Files.Count <> 2 Then Err.Raise 5, , "Missing backup."
+    DeleteFolder work
+    work = CreateTempFolder()
+    If Not UnzipDocx(testPath, work) Then Err.Raise 5, , "Reopen failed."
+    If FileExists(work & "\source.zip") Or FileExists(work & "\00_METADATA_EDIT_GUIDE.txt") Then Err.Raise 5, , "Temporary file included."
+    WriteTextFile work & "\word\document.xml", "<broken"
+    If RepackDocx(work, testPath) Then Err.Raise 5, , "Invalid XML accepted."
+    RunPackageRoundTripSmoke = "PASS|Package round trip|Backup, paths, reopening and malformed XML rejection."
+    GoTo Finish
+Failed:
+    RunPackageRoundTripSmoke = "FAIL|Package round trip|" & Err.Description
+Finish:
+    If Len(work) > 0 Then DeleteFolder work
+    If Len(temp) > 0 Then DeleteFolder temp
 End Function
 
 Private Function ReadTextFile(ByVal path As String) As String

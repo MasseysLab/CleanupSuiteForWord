@@ -75,7 +75,7 @@ class CapitalizationJump4Tests(unittest.TestCase):
         for snippet in [
             "Dim styleHeadingLike As Boolean",
             "styleHeadingLike = ParagraphUsesHeadingStyle(p)",
-            "SmartRepairParagraph(original, useAbbreviations, protectAcronyms, protectNames, useHeadingHeuristics, titleCaseParentheticalText, useContextRules, styleHeadingLike)",
+            "SmartRepairParagraph(original, useAbbreviations, protectAcronyms, protectNames, useHeadingHeuristics, titleCaseParentheticalText, useContextRules, styleHeadingLike, insideTable, insideList, preserveLowercaseStart)",
             "Private Function ParagraphUsesHeadingStyle(ByVal p As Paragraph) As Boolean",
             'styleName = LCase$(CStr(p.Style.NameLocal))',
             'Left$(styleName, 7) = "heading"',

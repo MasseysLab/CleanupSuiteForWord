@@ -7,12 +7,21 @@ CleanupSuite For Word is a set of preview-first tools for cleaning pasted text, 
 
 ## Install the stable release
 
-Close Word, download and run the stable
-[CleanupSuiteForWord-Setup.exe](https://github.com/MasseysLab/CleanupSuiteForWord/raw/refs/heads/main/release/CleanupSuiteForWord-Setup.exe),
-then reopen Word and select **CleanupSuite** on the ribbon. The default Setup
-installs **CleanupSuite 0.9.3 Stable**, the final standalone VBA-only release.
-It detects an existing installation and offers the appropriate Install, Update,
-Repair/Reinstall, or Uninstall choices.
+**[Download Setup for Windows](https://github.com/MasseysLab/CleanupSuiteForWord/releases/download/v0.9.4/CleanupSuiteForWord-Setup.exe)** · **CleanupSuite 0.9.4 Stable**, the final standalone VBA-only release for desktop Word on Windows.
+
+**Unsigned download.** Windows may say **Unknown publisher**. Use only the official release.
+Before running Setup, scan it with Defender and compare its full SHA-256 with
+the [release checksums](https://github.com/MasseysLab/CleanupSuiteForWord/releases/tag/v0.9.4).
+If either check fails, stop. [How to verify Setup and handle Windows warnings](docs/Unsigned_Installation_Guide.md).
+
+1. Save your work and close all Word windows.
+2. Run **CleanupSuiteForWord-Setup.exe**. Choose **Install** for a new copy or **Update** for 0.9.3. No separate engine or manual macro import is needed.
+3. Reopen Word, open a document, then select **Home > Cleanup Tools > CleanupSuite**.
+
+Setup detects the installed template and offers Install, Update,
+Repair/Reinstall, or Uninstall. If you already have 0.9.4, you can just close Setup.
+If you previously added a personal macro shortcut, remove only that older button
+in **File > Options > Customize Ribbon**. Do not reset the entire ribbon.
 
 The historical `0.9.2-alpha` Setup is no longer the default download.
 
@@ -31,13 +40,13 @@ The [CleanupSuite User Manual](documents/CleanupSuite_User_Manual.pdf) explains 
 
 ### Preferred: per-user installer
 
-The stable installer places the `0.9.3` standalone VBA-only
+The stable installer places the `0.9.4` standalone VBA-only
 `CleanupSuite.dotm` in your own Word Startup folder. It does not require
 administrator rights, edit `Normal.dotm`, change Word's macro-security policy,
 or install for other Windows accounts. Existing installations are backed up
 first; only the newest three installer backups are retained.
 
-The installer and app check the **stable release channel** for a newer version.
+Setup contains the verified template. The Word add-in checks the **stable release channel** for a newer version.
 CleanupSuite asks before opening an update, and its launcher lets you disable
 periodic checks; when disabled, it explains how to turn them back on. Because
 the current stable installer is not yet code-signed, Windows may show a
@@ -49,10 +58,10 @@ Defender, Word macro security, or the Trust Center to install CleanupSuite.
 ### Manual-install alternative
 
 If Setup cannot be used, close Word, download
-[CleanupSuite.dotm](https://github.com/MasseysLab/CleanupSuiteForWord/releases/download/v0.9.3-beta-vba-final/CleanupSuite.dotm)
+[CleanupSuite.dotm](https://github.com/MasseysLab/CleanupSuiteForWord/releases/download/v0.9.4/CleanupSuite.dotm)
 from the official stable release, verify and scan it, copy it to
-`%APPDATA%\Microsoft\Word\STARTUP`, and reopen Word. If Windows blocked the
-downloaded file, open its **Properties**, select **Unblock**, and copy it again.
+`%APPDATA%\Microsoft\Word\STARTUP`, and reopen Word. For a blocked download,
+follow the [file-specific safety instructions](docs/Unsigned_Installation_Guide.md).
 Future hybrid releases must use their matched Setup package because the
 template, analysis engine, protocol, and rules are installed together.
 
@@ -61,14 +70,14 @@ To uninstall manually, close Word and remove `%APPDATA%\Microsoft\Word\STARTUP\C
 ## Releases
 
 - Stable installer release:
-  [**0.9.3 Stable — Final VBA-Only Release**](https://github.com/MasseysLab/CleanupSuiteForWord/releases/tag/v0.9.3-beta-vba-final)
-  (`v0.9.3-beta-vba-final`)
-- Historical release: **0.9.2 Alpha** (`v0.9.2-alpha`)
+  [**0.9.4 Stable — Final VBA-Only Release**](https://github.com/MasseysLab/CleanupSuiteForWord/releases/tag/v0.9.4)
+  (`v0.9.4`)
+- [Previous stable release: 0.9.3](https://github.com/MasseysLab/CleanupSuiteForWord/releases/tag/v0.9.3-beta-vba-final)
 - Publisher: **MasseysLab**
 
-The stable Setup and manual template both install the same verified 0.9.3
+The stable Setup and manual template both install the same verified 0.9.4
 standalone VBA-only release. See the
-[0.9.3 Stable release notes](docs/Release_Notes_v0.9.3-beta-vba-final.md) for
+[0.9.4 Stable release notes](docs/Release_Notes_v0.9.4.md) for
 its safety, navigation, validation, and installation details.
 
 Software and documentation are licensed under the [MIT License](LICENSE).
@@ -94,19 +103,21 @@ Generated tool forms use the shared two-column guided layout documented in `CONT
 python -m pip install -r requirements-dev.txt
 python assemble.py
 python -m pytest -q
-powershell -ExecutionPolicy Bypass -File .\scripts\sync_docm_code_only.ps1
-powershell -ExecutionPolicy Bypass -File .\scripts\refresh_startup_dotm.ps1
-powershell -ExecutionPolicy Bypass -File .\scripts\run_word_alpha_smoke.ps1
+.\scripts\check_candidate.ps1
 ```
 
-Run the Word alpha smoke runner before release and complete its remaining visual review in Word.
+Run the Word alpha smoke runner (`scripts/run_word_alpha_smoke.ps1 -SkipSync`) in a disposable checkout
+before release and complete the visual review in Word. The candidate check requires the
+matching template installed in a test profile. The additional `scripts/run_word_edit_probes.ps1`
+uses a disposable copy and requires existing VBA project access.
+Do not run developer synchronization scripts against an installed copy.
 
-Build the stable 0.9.3 VBA-only Setup only from the verified frozen release
+Build the stable 0.9.4 VBA-only Setup only from the verified frozen release
 template:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\installer\build-vba-only-installer.ps1 `
-  -TemplatePath .\build\v0.9.3-vba-default\CleanupSuite.dotm
+  -TemplatePath .\release\CleanupSuite.dotm
 ```
 
 `installer\build-installer.ps1` is reserved for the future matched hybrid
@@ -126,4 +137,4 @@ Important paths:
 | `release/` | Setup EXE, global template, and stable release manifest |
 | `tests/` | Python regression suite |
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [VERSIONING.md](VERSIONING.md), and the [CleanupSuite Programmer's Guide For Adding Tools](docs/CleanupSuite_Programmers_Guide_For_Adding_Tools_v0.9.0-alpha.md) for the full development workflow.
+See [CONTRIBUTING.md](CONTRIBUTING.md), [VERSIONING.md](VERSIONING.md), and the [CleanupSuite Programmer's Guide For Adding Tools](docs/CleanupSuite_Programmers_Guide_For_Adding_Tools_v0.9.4.md) for the full development workflow.

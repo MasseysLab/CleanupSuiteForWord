@@ -10,13 +10,12 @@ work.
 ## Quick practice
 
 1. Close other Word documents you do not need.
-2. Open `CleanupSuite.docm` and enable its macros if you trust this copy.
-3. Open the matching document under `Testing Files`.
-4. Select **CleanupSuite** on Word's ribbon, choose the named tool, and run its
+2. With 0.9.4 installed, leave the developer `CleanupSuite.docm` closed.
+3. Open a disposable copy of the matching document under `Testing Files`.
+4. Select **Home > Cleanup Tools > CleanupSuite**, choose the named tool, and run its
    Preview.
 5. Compare the tan sample with the green expected result before applying.
-6. Close the test document without saving when you want to restore the original
-   sample.
+6. Discard the disposable copy. Auto-save may have saved changes to it.
 
 The global per-user installer remains the preferred normal installation method.
 See the project [README](../README.md) for installation instructions and the

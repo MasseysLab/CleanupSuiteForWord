@@ -6,11 +6,10 @@ The project uses a simple SemVer-style ladder, but with `0.x.0` milestones until
 
 ## Current Version
 
-`0.9.3-beta-vba-final`
+`0.9.4`
 
-This is the current stable standalone VBA-only product. The retained technical
-identifier and tag name describe the already-frozen template; the public release
-status is **0.9.3 Stable — Final VBA-Only Release**. Active hybrid Beta
+The final standalone VBA-only release is **0.9.4 Stable** (`v0.9.4`).
+The earlier `v0.9.3-beta-vba-final` tag is retained for rollback. Hybrid
 development continues separately on `codex/0.9.5-beta`.
 
 ## Roadmap
@@ -30,11 +29,15 @@ development continues separately on `codex/0.9.5-beta`.
 | `0.9.0-alpha` | Official Alpha with the global template, installer, update checks, and full documentation. Git tag: `v0.9.0-alpha`. |
 | `0.9.1-alpha` | Alpha hotfix for MetaDataSuite on synchronized personal OneDrive documents. Git tag: `v0.9.1-alpha`. |
 | `0.9.2-alpha` | Alpha hotfix for punctuation performance and Preview/Reading View presentation. Git tag: `v0.9.2-alpha`. |
-| `0.9.3-beta-vba-final` | Stable installer release freezing the last complete VBA-only product after Beta Tasks 1–3. The technical tag is retained because it identifies the already-frozen template. Git tag: `v0.9.3-beta-vba-final`. |
+| `0.9.3-beta-vba-final` | Previous stable release, retained as a rollback point. |
+| `0.9.4` | Final stable VBA-only release with a native Unicode cleaner and Home ribbon button. |
 | `0.9.5-beta` | Official Beta release after Alpha feedback, full MetaData-project incorporation, and the planned Capitalization follow-up upgrades. |
 | `1.0.0` | Global `.dotm` Word add-in/template release suitable for normal use on any document. |
 
 ## Version Rules
+
+0.9.4 supersedes the earlier VBA freeze with native Unicode analysis, improved
+capitalization, document targeting, Preview review details and the Home ribbon button.
 
 - Update `SUITE_VERSION` in `src/modules/modCleanupLauncher.bas` when a milestone is reached.
 - Rebuild `VBA_Cleanup_tool.txt` with `python assemble.py` before distributing a version.

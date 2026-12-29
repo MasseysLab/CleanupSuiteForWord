@@ -25,10 +25,10 @@ from reportlab.platypus import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_INPUT = ROOT / "docs" / "CleanupSuite_User_Manual_v0.9.0-alpha.md"
-DEFAULT_OUTPUT = ROOT / "output" / "pdf" / "CleanupSuite_User_Manual_v0.9.0-alpha.pdf"
+DEFAULT_INPUT = ROOT / "docs" / "CleanupSuite_User_Manual_v0.9.4.md"
+DEFAULT_OUTPUT = ROOT / "output" / "pdf" / "CleanupSuite_User_Manual_v0.9.4.pdf"
 CANONICAL_OUTPUT = ROOT / "documents" / "CleanupSuite_User_Manual.pdf"
-VERSIONED_OUTPUT = ROOT / "documents" / "CleanupSuite_User_Manual_v0.9.0-alpha.pdf"
+VERSIONED_OUTPUT = ROOT / "documents" / "CleanupSuite_User_Manual_v0.9.4.pdf"
 
 NAVY = colors.HexColor("#17324D")
 BLUE = colors.HexColor("#245B89")
@@ -82,7 +82,7 @@ def styles(regular: str, bold: str, mono: str) -> dict[str, ParagraphStyle]:
         "h2": ParagraphStyle("H2", parent=sample["Heading2"], fontName=bold, fontSize=12.5,
                              leading=16, textColor=BLUE, spaceBefore=12, spaceAfter=5, keepWithNext=True),
         "body": ParagraphStyle("Body", parent=sample["BodyText"], fontName=regular, fontSize=9.4,
-                               leading=13.4, textColor=TEXT, spaceAfter=7),
+                               leading=13.2, textColor=TEXT, spaceAfter=6),
         "meta": ParagraphStyle("Meta", parent=sample["BodyText"], fontName=regular, fontSize=9.2,
                                leading=13, textColor=MUTED, leftIndent=12, borderColor=RULE,
                                borderWidth=0.6, borderPadding=8, backColor=PALE_BLUE, spaceAfter=9),
@@ -214,7 +214,7 @@ class ManualDocument(BaseDocTemplate):
         canvas.line(document.leftMargin, 0.58 * inch, letter[0] - document.rightMargin, 0.58 * inch)
         canvas.setFont(self.regular, 7.5)
         canvas.setFillColor(MUTED)
-        canvas.drawString(document.leftMargin, 0.38 * inch, "CleanupSuite User Manual · 0.9.0 Alpha · MasseysLab")
+        canvas.drawString(document.leftMargin, 0.38 * inch, "CleanupSuite User Manual · 0.9.4 Stable · MasseysLab")
         canvas.drawRightString(letter[0] - document.rightMargin, 0.38 * inch, str(document.page))
         canvas.restoreState()
 
@@ -226,7 +226,7 @@ def build(input_path: Path, output_path: Path) -> None:
     document = ManualDocument(str(output_path), regular, pagesize=letter, leftMargin=0.72 * inch,
                               rightMargin=0.72 * inch, topMargin=0.68 * inch, bottomMargin=0.76 * inch,
                               title="CleanupSuite User Manual", author="MasseysLab",
-                              subject="CleanupSuite For Word 0.9.0 Alpha user manual")
+                              subject="CleanupSuite For Word 0.9.4 Stable user manual")
     document.build(markdown_story(input_path.read_text(encoding="utf-8"), style))
 
 

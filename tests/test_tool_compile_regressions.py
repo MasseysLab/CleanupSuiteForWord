@@ -89,7 +89,10 @@ class ToolCompileRegressionTests(unittest.TestCase):
 
         self.assertIn("HighlightCapitalizationDifferenceRuns p, original, transformed", source)
         self.assertIn("Do While i <= compareLength", source)
-        self.assertIn("working = ApplyHeadingCase(working, titleCaseParentheticalText)", source)
+        self.assertIn(
+            "working = ApplyHeadingCase(working, titleCaseParentheticalText, protectAcronyms, protectNames)",
+            source,
+        )
         self.assertIn('Case "dr": CanonicalProtectedToken = "Dr"', source)
 
     def test_paragraph_cleanup_previews_and_removes_manual_leading_indents(self):
@@ -191,12 +194,25 @@ class ToolCompileRegressionTests(unittest.TestCase):
         self.assertIn("ApplyPreviewHighlight markerRange, markerColor", helpers)
         self.assertNotIn("RestorePreviewSpacingBoundaries", helpers)
 
-    def test_unicode_tool_uses_direct_text_replacement_for_matches(self):
+    def test_unicode_tool_applies_revalidated_vba_candidates_bottom_up(self):
         source = read("src/forms/frmUnicodeCleanup.bas")
 
-        self.assertIn("counts(idx) = ReplaceUnicodeMatches(targetRange, CStr(findList(idx)), CStr(replaceList(idx)))", source)
-        self.assertIn("Private Function ReplaceUnicodeMatches(", source)
-        self.assertIn("matchRange.Text = replacementText", source)
+        self.assertIn(
+            "If Not PreviewIsCurrent(mask, selectedOnly) Then",
+            source,
+        )
+        self.assertIn(
+            "For idx = mCount To 1 Step -1",
+            source,
+        )
+        self.assertIn(
+            "Set applyRange = CandidateRange(idx)",
+            source,
+        )
+        self.assertIn(
+            "applyRange.Text = UnicodeReplacement(UnicodeKind(applyRange.Text))",
+            source,
+        )
         self.assertNotIn("While .Execute(Replace:=wdReplaceOne)", source)
 
     def test_unicode_preview_summary_treats_invisible_characters_as_highlightable(self):

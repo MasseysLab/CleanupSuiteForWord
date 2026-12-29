@@ -177,6 +177,21 @@ Public Function SmokeSmartRepairHeadingParenthesesText(ByVal textValue As String
     SmokeSmartRepairHeadingParenthesesText = SmartRepairParagraph(textValue, True, True, True, True, True, True, True)
 End Function
 
+Public Function SmokeSmartRepairTableText(ByVal textValue As String, Optional ByVal styleHeadingLike As Boolean = False) As String
+    PrepareCapitalizationLookups
+    SmokeSmartRepairTableText = SmartRepairParagraph(textValue, True, True, True, True, False, True, styleHeadingLike, True, False, False)
+End Function
+
+Public Function SmokeSmartRepairListText(ByVal textValue As String, Optional ByVal styleHeadingLike As Boolean = False) As String
+    PrepareCapitalizationLookups
+    SmokeSmartRepairListText = SmartRepairParagraph(textValue, True, True, True, True, False, True, styleHeadingLike, False, True, False)
+End Function
+
+Public Function SmokeSmartRepairContinuationText(ByVal textValue As String) As String
+    PrepareCapitalizationLookups
+    SmokeSmartRepairContinuationText = SmartRepairParagraph(textValue, True, True, True, True, False, True, False, False, False, True)
+End Function
+
 Public Function SmokeSmartRepairWithoutHeadingsText(ByVal textValue As String, Optional ByVal styleHeadingLike As Boolean = False) As String
     PrepareCapitalizationLookups
     SmokeSmartRepairWithoutHeadingsText = SmartRepairParagraph(textValue, True, True, True, False, False, True, styleHeadingLike)
@@ -187,6 +202,7 @@ Public Function SmokeFriendlyCapitalizationExceptions(ByVal exceptionText As Str
 End Function
 
 Private Sub cmdRun_Click()
+    If Not ActivateCleanupTargetDocument() Then Exit Sub
     If ActiveDocument.ProtectionType <> wdNoProtection Then
         MsgBox "This document is protected. Please remove protection before running cleanup.", vbExclamation, "Document Protected"
         Exit Sub
@@ -240,6 +256,10 @@ Private Sub cmdRun_Click()
     Dim original As String
     Dim transformed As String
     Dim styleHeadingLike As Boolean
+    Dim insideTable As Boolean
+    Dim insideList As Boolean
+    Dim preserveLowercaseStart As Boolean
+    Dim previousParagraphText As String
     Dim changedCount As Long
     changedCount = 0
 
@@ -254,10 +274,21 @@ Private Sub cmdRun_Click()
             If ParagraphContainedInRange(p, targetRange) Then
                 original = ParagraphBodyText(p)
                 styleHeadingLike = ParagraphUsesHeadingStyle(p)
-                transformed = SmartRepairParagraph(original, useAbbreviations, protectAcronyms, protectNames, useHeadingHeuristics, titleCaseParentheticalText, useContextRules, styleHeadingLike)
+                insideTable = p.Range.Information(wdWithInTable)
+                insideList = ParagraphUsesListFormatting(p)
+                preserveLowercaseStart = False
+                If Not insideTable And Not insideList Then
+                    preserveLowercaseStart = ShouldPreserveLowercaseParagraphStart(original, previousParagraphText)
+                End If
+                transformed = SmartRepairParagraph(original, useAbbreviations, protectAcronyms, protectNames, useHeadingHeuristics, titleCaseParentheticalText, useContextRules, styleHeadingLike, insideTable, insideList, preserveLowercaseStart)
                 If transformed <> original Then
                     HighlightCapitalizationDifferenceRuns p, original, transformed
                     changedCount = changedCount + 1
+                End If
+                If insideTable Or insideList Then
+                    previousParagraphText = ""
+                Else
+                    previousParagraphText = original
                 End If
             End If
             previewProcessed = previewProcessed + 1
@@ -282,13 +313,25 @@ Private Sub cmdRun_Click()
 
     Dim applyProcessed As Long
     Dim applyTotal As Long
+    previousParagraphText = ""
     applyTotal = targetRange.Paragraphs.Count
     For Each p In targetRange.Paragraphs
         If ParagraphContainedInRange(p, targetRange) Then
             original = ParagraphBodyText(p)
             styleHeadingLike = ParagraphUsesHeadingStyle(p)
-            transformed = SmartRepairParagraph(original, useAbbreviations, protectAcronyms, protectNames, useHeadingHeuristics, titleCaseParentheticalText, useContextRules, styleHeadingLike)
+            insideTable = p.Range.Information(wdWithInTable)
+            insideList = ParagraphUsesListFormatting(p)
+            preserveLowercaseStart = False
+            If Not insideTable And Not insideList Then
+                preserveLowercaseStart = ShouldPreserveLowercaseParagraphStart(original, previousParagraphText)
+            End If
+            transformed = SmartRepairParagraph(original, useAbbreviations, protectAcronyms, protectNames, useHeadingHeuristics, titleCaseParentheticalText, useContextRules, styleHeadingLike, insideTable, insideList, preserveLowercaseStart)
             If transformed <> original Then ReplaceParagraphBodyText p, transformed
+            If insideTable Or insideList Then
+                previousParagraphText = ""
+            Else
+                previousParagraphText = original
+            End If
         End If
         applyProcessed = applyProcessed + 1
         If applyProcessed Mod 50 = 0 Or applyProcessed = applyTotal Then
@@ -359,14 +402,22 @@ Private Sub HighlightCapitalizationDifferenceRuns(ByVal p As Paragraph, ByVal or
     If Len(originalText) <> Len(transformedText) Then ApplyPreviewHighlight p.Range
 End Sub
 
-Private Function SmartRepairParagraph(ByVal textValue As String, ByVal useAbbreviations As Boolean, ByVal protectAcronyms As Boolean, ByVal protectNames As Boolean, ByVal useHeadingHeuristics As Boolean, ByVal titleCaseParentheticalText As Boolean, ByVal useContextRules As Boolean, Optional ByVal styleHeadingLike As Boolean = False) As String
+Private Function SmartRepairParagraph(ByVal textValue As String, ByVal useAbbreviations As Boolean, ByVal protectAcronyms As Boolean, ByVal protectNames As Boolean, ByVal useHeadingHeuristics As Boolean, ByVal titleCaseParentheticalText As Boolean, ByVal useContextRules As Boolean, Optional ByVal styleHeadingLike As Boolean = False, Optional ByVal insideTable As Boolean = False, Optional ByVal insideList As Boolean = False, Optional ByVal preserveLowercaseStart As Boolean = False) As String
     If Len(Trim$(textValue)) = 0 Then
         SmartRepairParagraph = textValue
         Exit Function
     End If
 
+    If IsPredominantlyUppercaseOCRBlock(textValue) Then
+        SmartRepairParagraph = textValue
+        Exit Function
+    End If
+
+    Dim questionLike As Boolean
+    questionLike = ContainsQuestionSentence(textValue)
+
     Dim headingLike As Boolean
-    headingLike = styleHeadingLike Or IsLikelyHeadingText(textValue)
+    headingLike = (styleHeadingLike Or IsLikelyHeadingText(textValue)) And Not questionLike And Not insideTable And Not insideList
 
     If headingLike And Not useHeadingHeuristics Then
         SmartRepairParagraph = textValue
@@ -374,13 +425,16 @@ Private Function SmartRepairParagraph(ByVal textValue As String, ByVal useAbbrev
     End If
 
     Dim working As String
-    working = textValue
+    working = NormalizeIntrinsicLowercaseAbbreviations(textValue)
 
     If headingLike Then
-        working = ApplyHeadingCase(working, titleCaseParentheticalText)
+        working = ApplyHeadingCase(working, titleCaseParentheticalText, protectAcronyms, protectNames)
     Else
         working = NormalizeLongUppercaseWords(working, protectAcronyms, protectNames)
-        working = ApplySentenceRepairs(working, useAbbreviations, useContextRules)
+        working = ApplySentenceRepairs(working, useAbbreviations, useContextRules, preserveLowercaseStart)
+        If questionLike Then
+            working = ApplyQuestionSentenceCase(working, useAbbreviations, protectAcronyms, protectNames)
+        End If
     End If
     working = RestoreProtectedTerms(working, useAbbreviations, protectAcronyms, protectNames)
     If headingLike And Not titleCaseParentheticalText Then
@@ -460,8 +514,11 @@ Private Function NormalizeLongUppercaseWords(ByVal textValue As String, ByVal pr
     Const LONG_UPPERCASE_THRESHOLD As Long = 8
     Dim resultText As String
     Dim token As String
+    Dim tokenStart As Long
     Dim i As Long
     Dim currentChar As String
+    Dim paragraphMostlyUppercase As Boolean
+    paragraphMostlyUppercase = IsMostlyUppercaseText(textValue)
     For i = 1 To Len(textValue) + 1
         If i <= Len(textValue) Then
             currentChar = Mid$(textValue, i, 1)
@@ -470,16 +527,92 @@ Private Function NormalizeLongUppercaseWords(ByVal textValue As String, ByVal pr
         End If
 
         If IsTokenWordChar(currentChar) Then
+            If Len(token) = 0 Then tokenStart = i
             token = token & currentChar
         Else
             If Len(token) > 0 Then
-                resultText = resultText & NormalizeUppercaseToken(token, LONG_UPPERCASE_THRESHOLD, protectAcronyms, protectNames)
+                If Not paragraphMostlyUppercase And UppercaseTokenHasUppercaseNeighbor(textValue, tokenStart, i - 1) Then
+                    resultText = resultText & token
+                Else
+                    resultText = resultText & NormalizeUppercaseToken(token, LONG_UPPERCASE_THRESHOLD, protectAcronyms, protectNames)
+                End If
                 token = ""
             End If
             If i <= Len(textValue) Then resultText = resultText & currentChar
         End If
     Next i
     NormalizeLongUppercaseWords = resultText
+End Function
+
+Private Function IsMostlyUppercaseText(ByVal textValue As String) As Boolean
+    Dim lowerCount As Long
+    Dim upperCount As Long
+    Dim letterCount As Long
+    CountLetterCase textValue, lowerCount, upperCount, letterCount
+    If letterCount < 12 Then Exit Function
+    IsMostlyUppercaseText = (upperCount / letterCount >= 0.65)
+End Function
+
+Private Function IsPredominantlyUppercaseOCRBlock(ByVal textValue As String) As Boolean
+    Dim lineBreakCount As Long
+    Dim lowerCount As Long
+    Dim upperCount As Long
+    Dim letterCount As Long
+    Dim i As Long
+    Dim currentChar As String
+
+    For i = 1 To Len(textValue)
+        currentChar = Mid$(textValue, i, 1)
+        If currentChar = Chr$(11) Or currentChar = vbLf Then lineBreakCount = lineBreakCount + 1
+    Next i
+
+    CountLetterCase textValue, lowerCount, upperCount, letterCount
+    If letterCount < 40 Then Exit Function
+    If lineBreakCount < 3 And letterCount < 200 Then Exit Function
+
+    IsPredominantlyUppercaseOCRBlock = (upperCount / letterCount >= 0.8)
+End Function
+
+Private Function UppercaseTokenHasUppercaseNeighbor(ByVal textValue As String, ByVal tokenStart As Long, ByVal tokenEnd As Long) As Boolean
+    Dim neighbor As String
+    neighbor = NeighboringWord(textValue, tokenStart - 1, -1)
+    If IsShortUppercaseWord(neighbor) Then
+        UppercaseTokenHasUppercaseNeighbor = True
+        Exit Function
+    End If
+
+    neighbor = NeighboringWord(textValue, tokenEnd + 1, 1)
+    UppercaseTokenHasUppercaseNeighbor = IsShortUppercaseWord(neighbor)
+End Function
+
+Private Function NeighboringWord(ByVal textValue As String, ByVal startIndex As Long, ByVal directionValue As Long) As String
+    Dim i As Long
+    Dim currentChar As String
+    i = startIndex
+
+    Do While i >= 1 And i <= Len(textValue)
+        currentChar = Mid$(textValue, i, 1)
+        If IsTokenWordChar(currentChar) Then Exit Do
+        i = i + directionValue
+    Loop
+
+    Do While i >= 1 And i <= Len(textValue)
+        currentChar = Mid$(textValue, i, 1)
+        If Not IsTokenWordChar(currentChar) Then Exit Do
+        If directionValue < 0 Then
+            NeighboringWord = currentChar & NeighboringWord
+        Else
+            NeighboringWord = NeighboringWord & currentChar
+        End If
+        i = i + directionValue
+    Loop
+End Function
+
+Private Function IsShortUppercaseWord(ByVal tokenText As String) As Boolean
+    Dim lettersOnly As String
+    lettersOnly = TokenLettersOnly(tokenText)
+    If Len(lettersOnly) < 2 Then Exit Function
+    IsShortUppercaseWord = (lettersOnly = UCase$(lettersOnly) And lettersOnly <> LCase$(lettersOnly))
 End Function
 
 Private Function NormalizeUppercaseToken(ByVal tokenText As String, ByVal minLetters As Long, ByVal protectAcronyms As Boolean, ByVal protectNames As Boolean) As String
@@ -505,11 +638,11 @@ Private Function IsLongUppercaseWord(ByVal tokenText As String, ByVal minLetters
     IsLongUppercaseWord = True
 End Function
 
-Private Function ApplySentenceRepairs(ByVal textValue As String, ByVal useAbbreviations As Boolean, ByVal useContextRules As Boolean) As String
+Private Function ApplySentenceRepairs(ByVal textValue As String, ByVal useAbbreviations As Boolean, ByVal useContextRules As Boolean, Optional ByVal preserveLowercaseStart As Boolean = False) As String
     Dim resultText As String
     Dim capNext As Boolean
     Dim lowerDotSegment As Boolean
-    capNext = True
+    capNext = Not preserveLowercaseStart
 
     Dim currentWord As String
     Dim lastWord As String
@@ -526,9 +659,17 @@ Private Function ApplySentenceRepairs(ByVal textValue As String, ByVal useAbbrev
         If IsTokenWordChar(currentChar) Then
             If lowerDotSegment And currentChar Like "[A-Z]" Then currentChar = LCase$(currentChar)
             currentWord = currentWord & currentChar
-            If capNext And currentChar Like "[a-z]" Then
-                currentChar = UCase$(currentChar)
+            If capNext And currentChar Like "[0-9]" Then
                 capNext = False
+            ElseIf capNext And currentChar Like "[a-z]" Then
+                If useAbbreviations And StartsIntrinsicLowercaseAbbreviationAt(textValue, i) Then
+                    capNext = False
+                ElseIf useContextRules And IsPublicationReferenceLeadAt(textValue, i) Then
+                    capNext = False
+                Else
+                    currentChar = UCase$(currentChar)
+                    capNext = False
+                End If
             ElseIf capNext And currentChar Like "[A-Z]" Then
                 capNext = False
             End If
@@ -570,6 +711,194 @@ Private Function ApplySentenceRepairs(ByVal textValue As String, ByVal useAbbrev
     Next i
 
     ApplySentenceRepairs = resultText
+End Function
+
+Private Function NormalizeIntrinsicLowercaseAbbreviations(ByVal textValue As String) As String
+    Dim resultText As String
+    Dim abbreviationValue As Variant
+    resultText = textValue
+
+    For Each abbreviationValue In Array("i.e.", "e.g.", "a.k.a.")
+        Dim matchIndex As Long
+        matchIndex = 1
+        Do
+            matchIndex = InStr(matchIndex, resultText, CStr(abbreviationValue), vbTextCompare)
+            If matchIndex = 0 Then Exit Do
+            Mid$(resultText, matchIndex, Len(CStr(abbreviationValue))) = CStr(abbreviationValue)
+            matchIndex = matchIndex + Len(CStr(abbreviationValue))
+        Loop
+    Next abbreviationValue
+
+    NormalizeIntrinsicLowercaseAbbreviations = resultText
+End Function
+
+Private Function StartsIntrinsicLowercaseAbbreviationAt(ByVal textValue As String, ByVal startIndex As Long) As Boolean
+    Dim abbreviationValue As Variant
+    For Each abbreviationValue In Array("i.e.", "e.g.", "a.k.a.")
+        If LCase$(Mid$(textValue, startIndex, Len(CStr(abbreviationValue)))) = CStr(abbreviationValue) Then
+            StartsIntrinsicLowercaseAbbreviationAt = True
+            Exit Function
+        End If
+    Next abbreviationValue
+End Function
+
+Private Function IsPublicationReferenceLeadAt(ByVal textValue As String, ByVal startIndex As Long) As Boolean
+    Dim tokenText As String
+    Dim i As Long
+    Dim currentChar As String
+
+    For i = startIndex To Len(textValue)
+        currentChar = Mid$(textValue, i, 1)
+        If currentChar Like "[A-Za-z0-9]" Then
+            tokenText = tokenText & currentChar
+        Else
+            Exit For
+        End If
+    Next i
+
+    tokenText = LCase$(tokenText)
+    If PublicationReferenceTokenHasYearCode(tokenText, "w") Then
+        IsPublicationReferenceLeadAt = True
+        Exit Function
+    End If
+    If PublicationReferenceTokenHasYearCode(tokenText, "g") Then
+        IsPublicationReferenceLeadAt = True
+        Exit Function
+    End If
+    If PublicationReferenceTokenHasYearCode(tokenText, "wp") Then
+        IsPublicationReferenceLeadAt = True
+        Exit Function
+    End If
+
+    If tokenText = "w" And i <= Len(textValue) Then
+        currentChar = Mid$(textValue, i, 1)
+        IsPublicationReferenceLeadAt = (currentChar = "-" Or currentChar = ChrW$(8211) Or currentChar = ChrW$(8212))
+    End If
+End Function
+
+Private Function PublicationReferenceTokenHasYearCode(ByVal tokenText As String, ByVal prefixText As String) As Boolean
+    Dim yearText As String
+    If Left$(tokenText, Len(prefixText)) <> prefixText Then Exit Function
+    yearText = Mid$(tokenText, Len(prefixText) + 1)
+    If Len(yearText) <> 2 Then Exit Function
+    PublicationReferenceTokenHasYearCode = (yearText Like "##")
+End Function
+
+Private Function ContainsQuestionSentence(ByVal textValue As String) As Boolean
+    ContainsQuestionSentence = (InStr(1, textValue, "?", vbBinaryCompare) > 0)
+End Function
+
+Private Function ApplyQuestionSentenceCase(ByVal textValue As String, ByVal useAbbreviations As Boolean, ByVal protectAcronyms As Boolean, ByVal protectNames As Boolean) As String
+    Dim resultText As String
+    Dim token As String
+    Dim previousToken As String
+    Dim tokenStart As Long
+    Dim tokenIndex As Long
+    Dim i As Long
+    Dim currentChar As String
+    resultText = textValue
+
+    For i = 1 To Len(textValue) + 1
+        If i <= Len(textValue) Then
+            currentChar = Mid$(textValue, i, 1)
+        Else
+            currentChar = " "
+        End If
+
+        If IsTokenWordChar(currentChar) Then
+            If Len(token) = 0 Then tokenStart = i
+            token = token & currentChar
+        ElseIf Len(token) > 0 Then
+            If TokenContainsLetter(token) Then
+                tokenIndex = tokenIndex + 1
+                If tokenIndex > 1 And IsOrdinaryTitleCaseToken(token) Then
+                    If Not QuestionTokenIsInsideProtectedSpan(textValue, tokenStart) Then
+                        If Not QuestionTokenIsProtected(token, previousToken, useAbbreviations, protectAcronyms, protectNames) Then
+                            Mid$(resultText, tokenStart, Len(token)) = LCase$(token)
+                        End If
+                    End If
+                End If
+                previousToken = token
+            End If
+            token = ""
+        End If
+        If currentChar = "?" Then Exit For
+    Next i
+
+    ApplyQuestionSentenceCase = resultText
+End Function
+
+Private Function IsOrdinaryTitleCaseToken(ByVal tokenText As String) As Boolean
+    Dim lettersOnly As String
+    lettersOnly = TokenLettersOnly(tokenText)
+    If Len(lettersOnly) < 4 Then Exit Function
+    IsOrdinaryTitleCaseToken = _
+        (Left$(lettersOnly, 1) = UCase$(Left$(lettersOnly, 1)) And _
+         Mid$(lettersOnly, 2) = LCase$(Mid$(lettersOnly, 2)))
+End Function
+
+Private Function QuestionTokenIsInsideProtectedSpan(ByVal textValue As String, ByVal tokenStart As Long) As Boolean
+    Dim parenthesisDepth As Long
+    Dim insideCurlyDoubleQuote As Boolean
+    Dim insideStraightDoubleQuote As Boolean
+    Dim i As Long
+    Dim currentChar As String
+
+    For i = 1 To tokenStart - 1
+        currentChar = Mid$(textValue, i, 1)
+        Select Case currentChar
+            Case "("
+                parenthesisDepth = parenthesisDepth + 1
+            Case ")"
+                If parenthesisDepth > 0 Then parenthesisDepth = parenthesisDepth - 1
+            Case ChrW$(8220)
+                insideCurlyDoubleQuote = True
+            Case ChrW$(8221)
+                insideCurlyDoubleQuote = False
+            Case """"
+                insideStraightDoubleQuote = Not insideStraightDoubleQuote
+        End Select
+    Next i
+
+    QuestionTokenIsInsideProtectedSpan = _
+        (parenthesisDepth > 0 Or insideCurlyDoubleQuote Or insideStraightDoubleQuote)
+End Function
+
+Private Function QuestionTokenIsProtected(ByVal tokenText As String, ByVal previousToken As String, ByVal useAbbreviations As Boolean, ByVal protectAcronyms As Boolean, ByVal protectNames As Boolean) As Boolean
+    Dim canonical As String
+    canonical = CanonicalProtectedToken(tokenText, useAbbreviations, protectAcronyms, protectNames)
+    If Len(canonical) > 0 Then
+        QuestionTokenIsProtected = True
+        Exit Function
+    End If
+
+    If IsQuestionSpecificProtectedToken(tokenText) Then
+        QuestionTokenIsProtected = True
+        Exit Function
+    End If
+
+    If LCase$(TokenLettersOnly(tokenText)) = "witnesses" Then
+        If LCase$(TokenLettersOnly(previousToken)) = "jehovahs" Then
+            QuestionTokenIsProtected = True
+            Exit Function
+        End If
+    End If
+
+    Dim lowerToken As String
+    lowerToken = LCase$(tokenText)
+    If Right$(lowerToken, 2) = "'s" Or Right$(lowerToken, 2) = ChrW$(8217) & "s" Then
+        canonical = CanonicalProtectedToken(Left$(tokenText, Len(tokenText) - 2), useAbbreviations, protectAcronyms, protectNames)
+        QuestionTokenIsProtected = _
+            (Len(canonical) > 0 Or IsQuestionSpecificProtectedToken(Left$(tokenText, Len(tokenText) - 2)))
+    End If
+End Function
+
+Private Function IsQuestionSpecificProtectedToken(ByVal tokenText As String) As Boolean
+    Select Case LCase$(TokenLettersOnly(tokenText))
+        Case "armageddon", "bible", "christian", "christianity", "christendom", _
+             "god", "he", "him", "his", "jehovah", "jesus", "lord", "satan"
+            IsQuestionSpecificProtectedToken = True
+    End Select
 End Function
 
 Private Function IsOpeningQuoteAfterComma(ByVal textValue As String, ByVal quoteIndex As Long) As Boolean
@@ -635,16 +964,16 @@ Private Function IsContextSkippableWhileAwaitingSentence(ByVal currentChar As St
     End Select
 End Function
 
-Private Function ApplyHeadingCase(ByVal textValue As String, ByVal titleCaseParentheticalText As Boolean) As String
+Private Function ApplyHeadingCase(ByVal textValue As String, ByVal titleCaseParentheticalText As Boolean, ByVal protectAcronyms As Boolean, ByVal protectNames As Boolean) As String
     Dim resultText As String
-    resultText = ApplyOuterHeadingCase(textValue)
+    resultText = ApplyOuterHeadingCase(textValue, protectAcronyms, protectNames)
     If titleCaseParentheticalText Then
-        resultText = ApplyBalancedParentheticalHeadingCase(resultText)
+        resultText = ApplyBalancedParentheticalHeadingCase(resultText, protectAcronyms, protectNames)
     End If
     ApplyHeadingCase = resultText
 End Function
 
-Private Function ApplyOuterHeadingCase(ByVal textValue As String) As String
+Private Function ApplyOuterHeadingCase(ByVal textValue As String, ByVal protectAcronyms As Boolean, ByVal protectNames As Boolean) As String
     Dim resultText As String
     Dim token As String
     Dim i As Long
@@ -664,7 +993,7 @@ Private Function ApplyOuterHeadingCase(ByVal textValue As String) As String
                     If IsAlwaysLowercaseHeadingWord(token) Then
                         token = LCase$(token)
                     ElseIf startsHeadingSegment Or wordIndex = 1 Or IsFinalHeadingWord(textValue, i) Or Not IsHeadingMinorWord(token) Then
-                        token = ApplyHeadingMajorWordCase(token)
+                        token = ApplyHeadingMajorWordCaseWithContext(token, textValue, i, wordIndex, protectAcronyms, protectNames)
                     Else
                         token = LCase$(token)
                     End If
@@ -697,7 +1026,7 @@ Private Function ApplyOuterHeadingCase(ByVal textValue As String) As String
                             If IsAlwaysLowercaseHeadingWord(token) Then
                                 token = LCase$(token)
                             ElseIf startsHeadingSegment Or wordIndex = 1 Or IsFinalHeadingWord(textValue, i) Or Not IsHeadingMinorWord(token) Then
-                                token = ApplyHeadingMajorWordCase(token)
+                                token = ApplyHeadingMajorWordCaseWithContext(token, textValue, i, wordIndex, protectAcronyms, protectNames)
                             Else
                                 token = LCase$(token)
                             End If
@@ -724,7 +1053,7 @@ Private Function IsFinalHeadingWord(ByVal textValue As String, ByVal afterIndex 
     IsFinalHeadingWord = True
 End Function
 
-Private Function ApplyBalancedParentheticalHeadingCase(ByVal textValue As String) As String
+Private Function ApplyBalancedParentheticalHeadingCase(ByVal textValue As String, ByVal protectAcronyms As Boolean, ByVal protectNames As Boolean) As String
     Dim resultText As String
     Dim openIndex As Long
     Dim closeIndex As Long
@@ -740,7 +1069,7 @@ Private Function ApplyBalancedParentheticalHeadingCase(ByVal textValue As String
         If closeIndex = 0 Then Exit Do
         innerText = Mid$(resultText, openIndex + 1, closeIndex - openIndex - 1)
         If Len(innerText) > 0 Then
-            repairedInnerText = ApplyHeadingCase(innerText, True)
+            repairedInnerText = ApplyHeadingCase(innerText, True, protectAcronyms, protectNames)
             Mid$(resultText, openIndex + 1, Len(innerText)) = repairedInnerText
         End If
         openIndex = closeIndex + 1
@@ -792,21 +1121,66 @@ Private Function RestoreOriginalParentheticalText(ByVal originalText As String, 
     RestoreOriginalParentheticalText = resultText
 End Function
 
-Private Function ApplyHeadingMajorWordCase(ByVal tokenText As String) As String
-    Dim resultText As String
+Private Function ApplyHeadingMajorWordCaseWithContext(ByVal tokenText As String, ByVal fullText As String, ByVal afterIndex As Long, ByVal wordIndex As Long, ByVal protectAcronyms As Boolean, ByVal protectNames As Boolean) As String
+    If wordIndex = 1 And IsUppercaseNumberedHeadingLabel(tokenText, fullText, afterIndex) Then
+        ApplyHeadingMajorWordCaseWithContext = tokenText
+    Else
+        ApplyHeadingMajorWordCaseWithContext = ApplyHeadingMajorWordCase(tokenText, protectAcronyms, protectNames)
+    End If
+End Function
+
+Private Function IsUppercaseNumberedHeadingLabel(ByVal tokenText As String, ByVal fullText As String, ByVal afterIndex As Long) As Boolean
+    Dim lettersOnly As String
     Dim i As Long
     Dim currentChar As String
 
-    resultText = LCase$(tokenText)
-    For i = 1 To Len(resultText)
-        currentChar = Mid$(resultText, i, 1)
-        If currentChar Like "[A-Za-z]" Then
-            Mid$(resultText, i, 1) = UCase$(currentChar)
-            Exit For
-        End If
-    Next i
+    lettersOnly = TokenLettersOnly(tokenText)
+    If Len(lettersOnly) < 2 Or Len(lettersOnly) > 12 Then Exit Function
+    If lettersOnly <> UCase$(lettersOnly) Or lettersOnly = LCase$(lettersOnly) Then Exit Function
 
-    ApplyHeadingMajorWordCase = resultText
+    For i = afterIndex To Len(fullText)
+        currentChar = Mid$(fullText, i, 1)
+        If currentChar <> " " And currentChar <> vbTab Then Exit For
+    Next i
+    If i > Len(fullText) Then Exit Function
+    IsUppercaseNumberedHeadingLabel = (Mid$(fullText, i, 1) Like "[0-9]")
+End Function
+
+Private Function ApplyHeadingMajorWordCase(ByVal tokenText As String, ByVal protectAcronyms As Boolean, ByVal protectNames As Boolean) As String
+    Dim canonical As String
+    canonical = CanonicalProtectedToken(tokenText, False, protectAcronyms, protectNames)
+    If Len(canonical) > 0 Then
+        ApplyHeadingMajorWordCase = canonical
+        Exit Function
+    End If
+
+    If protectNames And HasDistinctiveMixedCase(tokenText) Then
+        ApplyHeadingMajorWordCase = tokenText
+        Exit Function
+    End If
+
+    ApplyHeadingMajorWordCase = ProperWordTokenCase(tokenText)
+End Function
+
+Private Function HasDistinctiveMixedCase(ByVal tokenText As String) As Boolean
+    Dim lettersOnly As String
+    Dim interiorText As String
+    Dim firstLetterIsLowercase As Boolean
+    lettersOnly = TokenLettersOnly(tokenText)
+    If Len(lettersOnly) < 2 Then Exit Function
+
+    interiorText = Mid$(lettersOnly, 2)
+    firstLetterIsLowercase = _
+        (Left$(lettersOnly, 1) = LCase$(Left$(lettersOnly, 1)) And _
+         Left$(lettersOnly, 1) <> UCase$(Left$(lettersOnly, 1)))
+    If firstLetterIsLowercase Then
+        HasDistinctiveMixedCase = (interiorText <> LCase$(interiorText))
+        Exit Function
+    End If
+
+    HasDistinctiveMixedCase = _
+        (interiorText <> LCase$(interiorText) And _
+         lettersOnly <> UCase$(lettersOnly))
 End Function
 
 Private Function IsHeadingMinorWord(ByVal tokenText As String) As Boolean
@@ -822,6 +1196,7 @@ End Function
 Private Function RestoreProtectedTerms(ByVal textValue As String, ByVal useAbbreviations As Boolean, ByVal protectAcronyms As Boolean, ByVal protectNames As Boolean) As String
     Dim resultText As String
     Dim token As String
+    Dim lowerDotSegment As Boolean
     Dim i As Long
     Dim currentChar As String
 
@@ -836,10 +1211,23 @@ Private Function RestoreProtectedTerms(ByVal textValue As String, ByVal useAbbre
             token = token & currentChar
         Else
             If Len(token) > 0 Then
-                resultText = resultText & RestoreProtectedToken(token, useAbbreviations, protectAcronyms, protectNames)
+                If lowerDotSegment Then
+                    resultText = resultText & LCase$(token)
+                Else
+                    resultText = resultText & RestoreProtectedToken(token, useAbbreviations, protectAcronyms, protectNames)
+                End If
                 token = ""
             End If
-            If i <= Len(textValue) Then resultText = resultText & currentChar
+            If i <= Len(textValue) Then
+                resultText = resultText & currentChar
+                If currentChar = "." Then
+                    lowerDotSegment = PeriodStartsLowercaseDotSegment(textValue, i)
+                Else
+                    lowerDotSegment = False
+                End If
+            Else
+                lowerDotSegment = False
+            End If
         End If
     Next i
 
@@ -980,6 +1368,7 @@ Private Function IsLikelyHeadingText(ByVal textValue As String) As Boolean
     If Len(trimmedText) = 0 Then Exit Function
     headingCandidate = Trim$(TextOutsideParentheses(trimmedText))
     If Len(headingCandidate) = 0 Then Exit Function
+    If ContainsQuestionSentence(headingCandidate) Then Exit Function
     If Len(headingCandidate) > 90 Then Exit Function
     If Right$(headingCandidate, 1) = "." Or Right$(headingCandidate, 1) = "?" Or Right$(headingCandidate, 1) = "!" Then Exit Function
     headingWordCount = CountHeadingWords(headingCandidate)
@@ -1058,6 +1447,34 @@ Private Function TextOutsideParentheses(ByVal textValue As String) As String
     TextOutsideParentheses = resultText
 End Function
 
+Private Function ParagraphUsesListFormatting(ByVal p As Paragraph) As Boolean
+    On Error Resume Next
+    ParagraphUsesListFormatting = (p.Range.ListFormat.ListType <> wdListNoNumbering)
+    On Error GoTo 0
+End Function
+
+Private Function ShouldPreserveLowercaseParagraphStart(ByVal currentText As String, ByVal previousText As String) As Boolean
+    Dim trimmedCurrent As String
+    Dim trimmedPrevious As String
+    Dim finalCharacter As String
+    Dim i As Long
+    Dim currentChar As String
+
+    trimmedCurrent = Trim$(currentText)
+    trimmedPrevious = RTrim$(previousText)
+    If Len(trimmedCurrent) = 0 Or Len(trimmedPrevious) = 0 Then Exit Function
+
+    For i = 1 To Len(trimmedCurrent)
+        currentChar = Mid$(trimmedCurrent, i, 1)
+        If currentChar Like "[A-Z]" Then Exit Function
+        If currentChar Like "[a-z]" Then Exit For
+    Next i
+    If i > Len(trimmedCurrent) Then Exit Function
+
+    finalCharacter = Right$(trimmedPrevious, 1)
+    ShouldPreserveLowercaseParagraphStart = (finalCharacter = "," Or finalCharacter = ";")
+End Function
+
 Private Function ParagraphUsesHeadingStyle(ByVal p As Paragraph) As Boolean
     Dim styleName As String
 
@@ -1123,14 +1540,21 @@ End Sub
 
 Private Sub LoadCapitalizationCompiledDataPacks()
     AddLookupValues mCapitalizationAbbreviationDict, Array("acct.", "admin.", "approx.", "appt.", "assoc.", "attn.", "ave.", "avg.", "bldg.", "blvd.", "bros.", "capt.", "cf.", "ch.", "chs.", "cir.", "co.", "col.", "corp.", "ct.", "dept.", "dist.", "div.", "dr.", "ed.", "eds.", "e.g.", "est.", "etc.", "fig.", "gen.", "gov.", "hon.", "hwy.", "i.e.", "inc.", "intro.", "jan.", "feb.", "mar.", "apr.", "jun.", "jul.", "aug.", "sep.", "sept.", "oct.", "nov.", "dec.", "jr.", "ln.", "ltd.", "maj.", "mgmt.", "misc.", "mr.", "mrs.", "ms.", "mt.", "no.", "nos.", "pkwy.", "pl.", "pp.", "prof.", "rd.", "ref.", "rev.", "sec.", "sq.", "sr.", "st.", "ste.", "supt.", "tel.", "terr.", "trans.", "univ.", "vol.", "vols.", "vs.")
+    AddLookupValues mCapitalizationAbbreviationDict, Array("addr.", "adv.", "al.", "alt.", "assn.", "cmdr.", "cpl.", "dba.", "def.", "det.", "dir.", "doc.", "esp.", "ex.", "ext.", "ft.", "hr.", "hrs.", "incl.", "insp.", "inst.", "lang.", "lat.", "long.", "min.", "mins.", "op.", "orig.", "oz.", "para.", "paras.", "pres.", "qty.", "repr.", "rpt.", "sgt.", "spec.", "temp.", "uninc.", "yr.", "yrs.")
 
     AddLookupPairs mCapitalizationAcronymDict, Array("AI|AI", "API|API", "BIOS|BIOS", "CEO|CEO", "CFO|CFO", "CIA|CIA", "COO|COO", "CPU|CPU", "CRM|CRM", "CSV|CSV", "DOCX|DOCX", "FAQ|FAQ", "FBI|FBI", "GPU|GPU", "HTML|HTML", "HTTP|HTTP", "HTTPS|HTTPS", "JSON|JSON", "LLC|LLC", "NASA|NASA", "OCR|OCR", "PDF|PDF", "PR|PR", "QA|QA", "RAM|RAM", "ROI|ROI", "SQL|SQL", "SSN|SSN", "UI|UI", "URL|URL", "USA|USA", "USB|USB", "UX|UX", "VBA|VBA", "XML|XML")
     AddLookupPairs mCapitalizationAcronymDict, Array("ADP|ADP", "AED|AED", "AIDS|AIDS", "ASCII|ASCII", "ATP|ATP", "BCE|BCE", "CDC|CDC", "CE|CE", "CO2|CO2", "COVID|COVID", "CPR|CPR", "DNA|DNA", "ECG|ECG", "EKG|EKG", "EPA|EPA", "FDA|FDA", "FEMA|FEMA", "H2O|H2O", "HIPAA|HIPAA", "HIV|HIV", "HMO|HMO", "ICU|ICU", "MRNA|mRNA", "MRI|MRI", "NATO|NATO", "NIH|NIH", "RNA|RNA", "SARS|SARS", "STEM|STEM", "UNESCO|UNESCO")
     AddLookupPairs mCapitalizationAcronymDict, Array("CSS|CSS", "DOI|DOI", "DVD|DVD", "GIF|GIF", "ISBN|ISBN", "ISSN|ISSN", "JPEG|JPEG", "JPG|JPG", "PC|PC", "PNG|PNG", "PPT|PPT", "PPTX|PPTX", "RTF|RTF", "SVG|SVG", "TIFF|TIFF", "TSV|TSV", "TXT|TXT", "XLS|XLS", "XLSX|XLSX", "ZIP|ZIP")
     AddLookupPairs mCapitalizationAcronymDict, Array("DNS|DNS", "FTP|FTP", "GDPR|GDPR", "GIS|GIS", "GPA|GPA", "GPS|GPS", "LAN|LAN", "LDAP|LDAP", "SDK|SDK", "SEO|SEO", "SMTP|SMTP", "TCP|TCP", "TLS|TLS", "UDP|UDP", "UUID|UUID", "VPN|VPN", "WAN|WAN")
+    AddLookupPairs mCapitalizationAcronymDict, Array("AGI|AGI", "ANI|ANI", "ASR|ASR", "AWS|AWS", "CAD|CAD", "CDN|CDN", "CI|CI", "CLI|CLI", "CMS|CMS", "CNN|CNN", "CRUD|CRUD", "DBMS|DBMS", "DOM|DOM", "DRM|DRM", "ERP|ERP", "ETL|ETL", "GAN|GAN", "GCP|GCP", "GPT|GPT", "GUI|GUI", "HANA|HANA", "IBM|IBM", "IDE|IDE", "IOT|IoT", "IP|IP", "LLM|LLM", "ML|ML", "MLOPS|MLOps", "NLP|NLP", "NLU|NLU", "OS|OS", "PAAS|PaaS", "RAG|RAG", "REST|REST", "SAAS|SaaS", "SAP|SAP", "SSH|SSH", "SSO|SSO", "TTS|TTS", "VM|VM", "VR|VR")
+    AddLookupPairs mCapitalizationAcronymDict, Array("BI|BI", "CV|CV", "DL|DL", "EDA|EDA", "EDUCBA|EDUCBA", "F1|F1", "KNN|KNN", "PL|PL", "SPSS|SPSS", "SVM|SVM")
+    AddLookupPairs mCapitalizationAcronymDict, Array("EIN|EIN", "HRIS|HRIS", "IRS|IRS", "KPI|KPI", "OKR|OKR", "POS|POS", "RFP|RFP", "RFQ|RFQ", "SKU|SKU", "SOP|SOP", "UPC|UPC", "VAT|VAT")
 
     AddLookupPairs mCapitalizationProtectedTermDict, Array("adobe|Adobe", "airbnb|Airbnb", "chatgpt|ChatGPT", "cleanupsuite|CleanupSuite", "ebay|eBay", "excel|Excel", "github|GitHub", "google|Google", "iphone|iPhone", "ipad|iPad", "javascript|JavaScript", "linkedin|LinkedIn", "macbook|MacBook", "mcdonald|McDonald", "metadata|MetaData", "metadatasuite|MetaDataSuite", "microsoft|Microsoft", "onedrive|OneDrive", "onenote|OneNote", "oreilly|O'Reilly", "powerpoint|PowerPoint", "sharepoint|SharePoint", "youtube|YouTube")
     AddLookupPairs mCapitalizationProtectedTermDict, Array("android|Android", "airpods|AirPods", "bitbucket|Bitbucket", "dropbox|Dropbox", "facebook|Facebook", "gitlab|GitLab", "icloud|iCloud", "imac|iMac", "instagram|Instagram", "ios|iOS", "jquery|jQuery", "linux|Linux", "macos|macOS", "mongodb|MongoDB", "mysql|MySQL", "openai|OpenAI", "playstation|PlayStation", "postgresql|PostgreSQL", "powershell|PowerShell", "python|Python", "sqlite|SQLite", "tiktok|TikTok", "typescript|TypeScript", "ubuntu|Ubuntu", "whatsapp|WhatsApp", "wordpress|WordPress", "xbox|Xbox")
+    AddLookupPairs mCapitalizationProtectedTermDict, Array("alteryx|Alteryx", "anthropic|Anthropic", "automl|AutoML", "azure|Azure", "copilot|Copilot", "datarobot|DataRobot", "dataiku|Dataiku", "descript|Descript", "genai|GenAI", "gemini|Gemini", "jasper|Jasper", "lindy|Lindy", "mlops|MLOps", "perplexity|Perplexity", "synthesia|Synthesia", "tensorflow|TensorFlow", "watsonx|watsonx")
+    AddLookupPairs mCapitalizationProtectedTermDict, Array("autocad|AutoCAD", "chromebook|Chromebook", "docker|Docker", "kubernetes|Kubernetes", "matlab|MATLAB", "netflix|Netflix", "npm|npm", "nvidia|NVIDIA", "salesforce|Salesforce", "shopify|Shopify", "slack|Slack", "windows|Windows")
+    AddLookupPairs mCapitalizationProtectedTermDict, Array("educba|EDUCBA", "kaggle|Kaggle", "leetcode|LeetCode", "numpy|NumPy", "pandas|Pandas", "qliksense|QlikSense", "qlikview|QlikView", "tableau|Tableau")
 End Sub
 
 Private Function GetCapitalizationCustomExceptions() As String

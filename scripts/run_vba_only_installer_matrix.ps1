@@ -11,7 +11,7 @@ if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
 }
 if ([string]::IsNullOrWhiteSpace($SetupPath)) {
     $SetupPath =
-        Join-Path $RepoRoot "build\v0.9.3-vba-installer\CleanupSuiteForWord-Setup.exe"
+        Join-Path $RepoRoot "build\v0.9.4-vba-installer\CleanupSuiteForWord-Setup.exe"
 }
 if ([string]::IsNullOrWhiteSpace($TestRoot)) {
     $TestRoot =
@@ -31,7 +31,7 @@ if (-not (Test-Path -LiteralPath $SetupPath -PathType Leaf)) {
 }
 
 $expectedHash =
-    "4F815EE0DF4BACBDA5150A82DB2D66739592FA2098184C8D7EC7B535D73AB10C"
+    "91ADCFB8E05EEE77EAF15E864EF49EFA05583FFC3B645BBFFBEC1E474BC03D98"
 $startupFolder = Join-Path $TestRoot "Roaming\Microsoft\Word\STARTUP"
 $productFolder = Join-Path $TestRoot "Local\MasseysLab\CleanupSuiteForWord"
 $backupFolder = Join-Path $productFolder "Backups"
@@ -58,7 +58,7 @@ function Assert-InstalledTemplate {
     }
     $actual = (Get-FileHash -LiteralPath $templatePath -Algorithm SHA256).Hash
     if ($actual -ne $expectedHash) {
-        throw "Installed template hash did not match v0.9.3-beta-vba-final."
+        throw "Installed template hash did not match v0.9.4."
     }
 }
 
@@ -106,5 +106,5 @@ if ($backups.Count -ne 3) {
 }
 
 Write-Host "PASS|VBA-Only Installer Matrix|Install, exact backup, reinstall, hash verification, and uninstall passed."
-Write-Host "PASS|VBA-Only Stable Version|The installed template matched the 0.9.3 stable release."
+Write-Host "PASS|VBA-Only Stable Version|The installed template matched the 0.9.4 stable release."
 Write-Host "TEST_ROOT|$TestRoot"

@@ -62,6 +62,7 @@ Private Sub cmdAuthorCleanupBroad_Click()
     MsgBox "Author cleanup completed." & vbCrLf & vbCrLf & "Undoability: effectively final; treat as permanent once saved.", vbInformation, "Final Review"
 End Sub
 Private Sub cmdRun_Click()
+    If Not ActivateCleanupTargetDocument() Then Exit Sub
     If ActiveDocument.ProtectionType <> wdNoProtection Then
         MsgBox "This document is protected. Please remove protection before running cleanup.", vbExclamation, "Document Protected": Exit Sub
     End If

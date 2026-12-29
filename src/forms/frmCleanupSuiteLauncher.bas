@@ -419,6 +419,10 @@ Private Sub OpenCleanupTool(ByVal formName As String)
     On Error GoTo OpenErr
     Me.Hide
     BeginCleanupToolSession
+    If Not ActivateCleanupTargetDocument() Then
+        Me.Show
+        Exit Sub
+    End If
     Set toolForm = CreateCleanupToolForm(formName)
     toolForm.Show
     Set toolForm = Nothing

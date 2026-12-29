@@ -100,6 +100,14 @@ function Convert-DocmPackageToDotmPackage {
     }
 
     $contentTypes = $contentTypes.Replace($documentContentType, $templateContentType)
+    $ribbonPath = Join-Path $RepoRoot 'src\ribbon\ribbon.xml'
+    $ribbon = [IO.File]::ReadAllText($ribbonPath)
+    $rels = Get-ZipEntryText -ZipPath $TargetDotmPath -EntryName '_rels/.rels'
+    if ($rels.Contains('/ui/extensibility')) { throw 'Source already contains a ribbon relationship.' }
+    $rels = $rels.Replace('</Relationships>', '<Relationship Id="rIdCleanupSuite" Type="http://schemas.microsoft.com/office/2007/relationships/ui/extensibility" Target="customUI/customUI14.xml"/></Relationships>')
+    $contentTypes = $contentTypes.Replace('</Types>', '<Override PartName="/customUI/customUI14.xml" ContentType="application/xml"/></Types>')
+    Set-ZipEntryText -ZipPath $TargetDotmPath -EntryName '_rels/.rels' -Content $rels
+    Set-ZipEntryText -ZipPath $TargetDotmPath -EntryName 'customUI/customUI14.xml' -Content $ribbon
     Set-ZipEntryText -ZipPath $TargetDotmPath -EntryName "[Content_Types].xml" -Content $contentTypes
 
     $appXml = Get-ZipEntryText -ZipPath $TargetDotmPath -EntryName "docProps/app.xml"

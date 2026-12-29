@@ -29,7 +29,7 @@ try {
     $word = New-Object -ComObject Word.Application
     $word.Visible = $false
     $word.DisplayAlerts = 0
-    try { $word.AutomationSecurity = 1 } catch {}
+    $word.AutomationSecurity = 2
 
     $suite = $word.Documents.Open($suitePath, $false, $true, $false)
     $macroName = "modAlphaSmokeRunner.RunStructuralSafetySmokeCheck"

@@ -4,9 +4,8 @@
 **Publisher:** MasseysLab
 **First repository commit:** June 6, 2026
 **Record established:** July 18, 2026
-**Stable installer release:** 0.9.3 (retained internal/tag identifier:
-`0.9.3-beta-vba-final`)
-**Final standalone VBA-only release:** `0.9.3-beta-vba-final`
+**Stable installer and final standalone VBA-only release:** [0.9.4](Release_Notes_v0.9.4.md)
+**Earlier checkpoint:** `0.9.3-beta-vba-final` (historical decisions below are preserved)
 **Current development branch:** `codex/0.9.5-beta`
 **Next public milestone:** `0.9.5` Official Beta
 **Approved architectural direction:** C# analysis engine with VBA as the Word mediator

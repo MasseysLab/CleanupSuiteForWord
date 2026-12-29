@@ -19,14 +19,14 @@ def test_readme_exposes_free_signing_policy_privacy_and_unsigned_safety():
     assert "(docs/Unsigned_Installation_Guide.md)" in readme
 
 
-def test_readme_makes_093_the_single_stable_setup_before_download():
+def test_readme_makes_094_the_single_stable_setup_before_download():
     readme = read("README.md")
 
     channel_heading = readme.index("## Install the stable release")
     start_heading = readme.index("## Start using it")
     channel_text = readme[channel_heading:start_heading]
 
-    assert "CleanupSuite 0.9.3 Stable" in channel_text
+    assert "CleanupSuite 0.9.4 Stable" in channel_text
     assert "final standalone VBA-only release" in channel_text
     assert "Install, Update," in channel_text
     assert "Repair/Reinstall, or Uninstall" in channel_text

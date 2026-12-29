@@ -12,18 +12,18 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("MasseysLab")]
 [assembly: AssemblyProduct("CleanupSuite For Word")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 MasseysLab")]
-[assembly: AssemblyVersion("0.9.3.0")]
-[assembly: AssemblyFileVersion("0.9.3.0")]
+[assembly: AssemblyVersion("0.9.4.0")]
+[assembly: AssemblyFileVersion("0.9.4.0")]
 
 namespace MasseysLab.CleanupSuiteForWord.VbaOnlySetup
 {
     internal static class Program
     {
         internal const string ProductName = "CleanupSuite For Word";
-        internal const string DisplayVersion = "0.9.3-beta-vba-final";
-        internal const string DisplayLabel = "0.9.3 Stable - Final VBA-Only Release";
+        internal const string DisplayVersion = "0.9.4";
+        internal const string DisplayLabel = "0.9.4 Stable - Final VBA-Only Release";
         internal const string ExpectedTemplateSha256 =
-            "4f815ee0df4bacbda5150a82db2d66739592fa2098184c8d7ec7b535d73ab10c";
+            "91adcfb8e05eee77eaf15e864ef49efa05583ffc3b645bbffbec1e474bc03d98";
         internal const int BackupLimit = 3;
 
         [STAThread]
@@ -190,7 +190,7 @@ namespace MasseysLab.CleanupSuiteForWord.VbaOnlySetup
                 explanation.Text =
                     "Installs the stable standalone VBA-only CleanupSuite template for this " +
                     "Windows account. Word must be closed. Existing installations are backed up.";
-                status.Text = "CleanupSuite is not installed. Ready to install 0.9.3 Stable.";
+                status.Text = "CleanupSuite is not installed. Ready to install 0.9.4 Stable.";
                 primaryButton.Text = "Install";
                 primaryButton.Visible = true;
                 primaryButton.Click += InstallOrUpdateClicked;
@@ -199,7 +199,7 @@ namespace MasseysLab.CleanupSuiteForWord.VbaOnlySetup
             else if (current)
             {
                 explanation.Text =
-                    "CleanupSuite 0.9.3 Stable is installed. Repair/Reinstall verifies and " +
+                    "CleanupSuite 0.9.4 Stable is installed. Repair/Reinstall verifies and " +
                     "safely replaces the template; Uninstall removes it while keeping backups.";
                 status.Text = "The installed template matches the published stable release.";
                 repairButton.Text = "Repair/Reinstall";
@@ -213,8 +213,8 @@ namespace MasseysLab.CleanupSuiteForWord.VbaOnlySetup
             else
             {
                 explanation.Text =
-                    "Another CleanupSuite template is installed. Update replaces it with " +
-                    "0.9.3 Stable; Repair/Reinstall performs the same verified replacement.";
+                    "Close Word. Update backs up your current copy and installs " +
+                    "0.9.4 Stable for this account.";
                 status.Text = "An existing CleanupSuite installation was found.";
                 primaryButton.Text = "Update";
                 primaryButton.Visible = true;
@@ -295,7 +295,7 @@ namespace MasseysLab.CleanupSuiteForWord.VbaOnlySetup
         {
             SetButtonsEnabled(false);
             progress.Value = 12;
-            status.Text = "Verifying the embedded 0.9.3 template...";
+            status.Text = "Verifying the embedded 0.9.4 template...";
             Application.DoEvents();
 
             Thread worker = new Thread(delegate()
@@ -315,7 +315,7 @@ namespace MasseysLab.CleanupSuiteForWord.VbaOnlySetup
                     if (code == 0)
                     {
                         status.Text =
-                            "CleanupSuite 0.9.3 Stable is ready. Reopen Word to use it.";
+                            "Reopen Word, open a document, then select Home > CleanupSuite.";
                         progress.Value = 100;
                         primaryButton.Visible = false;
                         repairButton.Visible = false;
@@ -369,7 +369,7 @@ namespace MasseysLab.CleanupSuiteForWord.VbaOnlySetup
                 Directory.CreateDirectory(paths.ProductFolder);
                 Directory.CreateDirectory(paths.BackupFolder);
 
-                Report(report, "Reading the embedded 0.9.3 template...", 20);
+                Report(report, "Reading the embedded 0.9.4 template...", 20);
                 byte[] template = ReadEmbeddedTemplate();
                 Report(report, "Verifying the published SHA-256...", 42);
                 string templateHash = Sha256(template);
@@ -378,14 +378,14 @@ namespace MasseysLab.CleanupSuiteForWord.VbaOnlySetup
                         StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidDataException(
-                        "The embedded template did not match the published 0.9.3 SHA-256.");
+                        "The embedded template did not match the published 0.9.4 SHA-256.");
                 }
 
                 Report(report, "Backing up the previous installation...", 60);
                 BackupExisting(paths);
                 RetainNewestBackups(paths.BackupFolder, Program.BackupLimit);
 
-                Report(report, "Installing CleanupSuite 0.9.3 for this account...", 78);
+                Report(report, "Installing CleanupSuite 0.9.4 for this account...", 78);
                 AtomicWrite(paths.TemplatePath, template);
                 File.Copy(Application.ExecutablePath, paths.InstallerCopyPath, true);
                 RegisterUninstall(paths);
@@ -407,7 +407,7 @@ namespace MasseysLab.CleanupSuiteForWord.VbaOnlySetup
                 if (!options.Silent)
                 {
                     MessageBox.Show(
-                        "Setup did not make changes.\r\n\r\n" + ex.Message,
+                        "Setup did not finish. Check the installation and backups.\r\n\r\n" + ex.Message,
                         Program.ProductName,
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);

@@ -89,6 +89,7 @@ Public Sub RunAfterPreview()
     cmdRun_Click
 End Sub
 Private Sub cmdRun_Click()
+    If Not ActivateCleanupTargetDocument() Then Exit Sub
     If ActiveDocument.ProtectionType <> wdNoProtection Then
         MsgBox "This document is protected. Please remove protection before running cleanup.", vbExclamation, "Document Protected": Exit Sub
     End If

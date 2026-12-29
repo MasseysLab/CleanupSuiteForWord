@@ -11,20 +11,20 @@ if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
     $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 }
 if ([string]::IsNullOrWhiteSpace($TemplatePath)) {
-    throw "Supply the verified v0.9.3-beta-vba-final CleanupSuite.dotm with -TemplatePath."
+    throw "Supply the verified v0.9.4 CleanupSuite.dotm with -TemplatePath."
 }
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     $OutputDirectory = if ($PublishRelease) {
         Join-Path $RepoRoot "release"
     } else {
-        Join-Path $RepoRoot "build\v0.9.3-vba-installer"
+        Join-Path $RepoRoot "build\v0.9.4-vba-installer"
     }
 }
 
-$version = "0.9.3-beta-vba-final"
-$tag = "v0.9.3-beta-vba-final"
+$version = "0.9.4"
+$tag = "v0.9.4"
 $expectedTemplateHash =
-    "4f815ee0df4bacbda5150a82db2d66739592fa2098184c8d7ec7b535d73ab10c"
+    "91adcfb8e05eee77eaf15e864ef49efa05583ffc3b645bbffbec1e474bc03d98"
 $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $setupSource = Join-Path $PSScriptRoot "CleanupSuiteForWord.VbaOnly.Setup.cs"
 
@@ -37,7 +37,7 @@ foreach ($required in @($TemplatePath, $compiler, $setupSource)) {
 $actualTemplateHash =
     (Get-FileHash -LiteralPath $TemplatePath -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actualTemplateHash -ne $expectedTemplateHash) {
-    throw "The supplied template is not the frozen v0.9.3-beta-vba-final release asset."
+    throw "The supplied template is not the frozen v0.9.4 release asset."
 }
 
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
@@ -136,7 +136,7 @@ try {
         }
     }
 
-    Write-Host "PASS|VBA-Only Installer Build|Default Setup embeds v0.9.3-beta-vba-final."
+    Write-Host "PASS|VBA-Only Installer Build|Default Setup embeds v0.9.4."
     Write-Host "ARTIFACT|$(Join-Path $OutputDirectory 'CleanupSuiteForWord-Setup.exe')"
     Write-Host "TEMPLATE_SHA256|$actualTemplateHash"
     Write-Host "SETUP_SHA256|$setupHash"

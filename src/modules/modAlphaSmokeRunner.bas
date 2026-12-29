@@ -13,6 +13,7 @@ Public Function RunAlphaSmokeChecklist(Optional ByVal repoRoot As String = "") A
     SmokeTrace "RunAlphaSmokeChecklist start"
 
     results.Add SmokeLauncherCheck()
+    results.Add SmokeAllToolForms()
     SmokeTrace "Launcher check complete"
     results.Add SmokeDocumentTrimCheck()
     SmokeTrace "Document Trim check complete"
@@ -20,6 +21,8 @@ Public Function RunAlphaSmokeChecklist(Optional ByVal repoRoot As String = "") A
     SmokeTrace "Unicode check complete"
     results.Add SmokeCapitalizationCheck()
     SmokeTrace "Capitalization check complete"
+    results.Add SmokeCleanupTargetDocumentCheck()
+    SmokeTrace "Cleanup target document check complete"
     results.Add SmokeParagraphHelpersCheck()
     SmokeTrace "Paragraph helper check complete"
     results.Add SmokeStructuralSafetyCheck()
@@ -44,6 +47,10 @@ End Function
 
 Public Function RunCapitalizationAlphaSmokeCheck() As String
     RunCapitalizationAlphaSmokeCheck = CStr(SmokeCapitalizationCheck())
+End Function
+
+Public Function RunCleanupTargetDocumentSmokeCheck() As String
+    RunCleanupTargetDocumentSmokeCheck = CStr(SmokeCleanupTargetDocumentCheck())
 End Function
 
 Public Function RunStructuralSafetySmokeCheck() As String
@@ -92,6 +99,7 @@ Public Function RunPreviewLifecycleSmokeChecks() As String
     Dim userHighlightRange As Range
     Dim plainHighlightRange As Range
     Dim mixedHighlightRange As Range
+    Dim reviewFindingRange As Range
     Dim smokeStage As String
     Dim i As Long
 
@@ -198,6 +206,32 @@ Public Function RunPreviewLifecycleSmokeChecks() As String
     SmokeCloseForm panel
 
     Set rows = NewPreviewSummaryRows()
+    AddPreviewSummaryRow rows, "Protected markers", 1, True
+    BeginPreviewReviewCollection
+    Set reviewFindingRange = previewDocument.Paragraphs(90).Range.Words(1).Duplicate
+    RegisterPreviewReviewFinding reviewFindingRange, "Protected marker", "Required Word structure; left unchanged."
+    Set panel = VBA.UserForms.Add("frmPreviewActions")
+    panel.ConfigureSummary Nothing, "Review Detail Smoke", rows
+    SmokeRequireValue panel.Controls("cmdReviewDetails").Visible, "An active unhighlighted count did not expose Review details."
+    SmokeRequireValue panel.Controls("cmdReviewDetails").Enabled, "Review details was not enabled for a locatable finding."
+    panel.Controls("cmdReviewDetails").Value = True
+    SmokeRequireValue previewWindow.Selection.Start = reviewFindingRange.Start, "Review details did not move to the registered finding."
+    SmokeRequireValue InStr(1, panel.Controls("lblReviewContext").Caption, "Protected marker", vbTextCompare) > 0, "Review details did not show the finding label."
+    SmokeRequireValue InStr(1, panel.Controls("lblReviewContext").Caption, "Required Word structure", vbTextCompare) > 0, "Review details did not show useful context."
+    SmokeRequireValue panel.Controls("cmdReviewDetails").Caption = "Next detail", "A locatable finding did not expose the next-detail action."
+    SmokeCloseForm panel
+
+    Set rows = NewPreviewSummaryRows()
+    AddPreviewSummaryRow rows, "Document properties", 2, True
+    BeginPreviewReviewCollection
+    Set panel = VBA.UserForms.Add("frmPreviewActions")
+    panel.ConfigureSummary Nothing, "Document-Level Review Smoke", rows
+    panel.Controls("cmdReviewDetails").Value = True
+    SmokeRequireValue InStr(1, panel.Controls("lblReviewContext").Caption, "Document-level result", vbTextCompare) > 0, "A nonlocatable finding did not explain its document-level scope."
+    SmokeRequireValue Not panel.Controls("cmdReviewDetails").Enabled, "A document-level explanation remained enabled after review."
+    SmokeCloseForm panel
+
+    Set rows = NewPreviewSummaryRows()
     AddPreviewSummaryRow rows, "Smoke row", 1
     Set panel = VBA.UserForms.Add("frmPreviewActions")
     panel.ConfigureSummary Nothing, "Apply Smoke", rows
@@ -266,7 +300,7 @@ Public Function RunPreviewLifecycleSmokeChecks() As String
     RestorePreviewViewSession
     SmokeRequireValue Not PreviewViewSessionIsActive(), "Closed-document cleanup left the session active."
 
-    RunPreviewLifecycleSmokeChecks = "PASS|Preview Lifecycle|Reading View, equal Page/Change navigation, user-highlight preservation, modeless Preview OFF, preview formatting, switched windows, closed documents, and progress cleanup passed."
+    RunPreviewLifecycleSmokeChecks = "PASS|Preview Lifecycle|Reading View, equal Page/Change navigation, compact unhighlighted-detail review, user-highlight preservation, modeless Preview OFF, preview formatting, switched windows, closed documents, and progress cleanup passed."
     GoTo SmokeCleanup
 SmokeFail:
     RunPreviewLifecycleSmokeChecks = "FAIL|Preview Lifecycle|" & smokeStage & ": " & CStr(Err.Number) & " - " & Err.Description
@@ -278,6 +312,84 @@ SmokeCleanup:
     If Not previewDocument Is Nothing Then previewDocument.Close SaveChanges:=wdDoNotSaveChanges
     If Not originalDocument Is Nothing Then originalDocument.Activate
     On Error GoTo 0
+End Function
+
+Public Function RunUnicodeVbaSmokeCheck() As String
+    Dim tool As Object
+    On Error GoTo Failed
+    Set tool = VBA.UserForms.Add("frmUnicodeCleanup")
+    RunUnicodeVbaSmokeCheck = tool.SmokeUnicodeVba()
+    SmokeCloseForm tool
+    Exit Function
+Failed:
+    RunUnicodeVbaSmokeCheck = "FAIL|Unicode VBA|" & Err.Description
+    SmokeCloseForm tool
+End Function
+
+Public Sub ShowPreviewReviewVisualProbe()
+    Dim originalDocument As Document
+    Dim probeDocument As Document
+    Dim panel As Object
+    Dim rows As Collection
+
+    On Error GoTo ProbeCleanup
+    If Documents.Count > 0 Then Set originalDocument = ActiveDocument
+    Set probeDocument = Documents.Add
+    probeDocument.Content.Text = _
+        "Preview review-detail visual probe" & vbCr & _
+        "Protected empty-cell marker example" & vbCr & _
+        "Protected table-row marker example" & vbCr & _
+        "Skipped unsupported structure example" & vbCr
+    probeDocument.Activate
+
+    BeginPreviewReviewCollection
+    RegisterPreviewReviewFinding probeDocument.Paragraphs(2).Range.Words(1), _
+        "Protected empty cell", "Required empty-cell marker; left unchanged."
+    RegisterPreviewReviewFinding probeDocument.Paragraphs(3).Range.Words(1), _
+        "Protected row marker", "Required table-row boundary; left unchanged."
+    RegisterPreviewReviewFinding probeDocument.Paragraphs(4).Range.Words(1), _
+        "Skipped structure", "CleanupSuite could not prove this structure safe to change."
+
+    Set rows = NewPreviewSummaryRows()
+    AddPreviewSummaryRow rows, "Protected blank markers", 3, True
+    AddPreviewSummaryRow rows, "Document properties", 2, True
+    Set panel = VBA.UserForms.Add("frmPreviewActions")
+    panel.ConfigureSummary Nothing, "Review Details Visual Probe", rows
+    panel.Show vbModal
+
+ProbeCleanup:
+    On Error Resume Next
+    RestoreCleanupSuiteTransientState
+    SmokeCloseForm panel
+    If Not probeDocument Is Nothing Then probeDocument.Close SaveChanges:=wdDoNotSaveChanges
+    If Not originalDocument Is Nothing Then originalDocument.Activate
+    On Error GoTo 0
+End Sub
+
+Private Function SmokeAllToolForms() As String
+    Dim tool As Object, formName As Variant, total As Long
+    On Error GoTo Failed
+    For Each formName In Array("frmUnicodeCleanup", "frmPunctuationCleanup", "frmSpacingCleanup", _
+            "frmCapitalizationCleanup", "frmListCleanup", "frmParagraphCleanup", "frmDuplicateDetector", _
+            "frmFontNormalizer", "frmTableCleaner", "frmBreakNormalizer", "frmDocumentTrim", _
+            "frmFormattingStripper", "frmHyperlinkRemover", "frmSoftReturnConverter", "frmMetaDataSuite", _
+            "frmFinalReview", "frmStyleCleanup", "frmFootnoteRemover", "frmHeaderFooterStandardizer", "frmObjectRemover")
+        Set tool = VBA.UserForms.Add(CStr(formName))
+        If formName = "frmMetaDataSuite" Then
+            SmokeRequireControl tool, "cmdRefreshCurrent"
+        Else
+            SmokeRequireControl tool, "cmdPreview"
+            SmokeRequireValue tool.Controls("cmdPreview").Visible, "Missing Preview action."
+            SmokeRequireValue Not tool.Controls("cmdRun").Visible, "Apply exposed outside preview."
+        End If
+        SmokeCloseForm tool
+        total = total + 1
+    Next formName
+    SmokeAllToolForms = SmokeResultLine("PASS", "Tool forms", CStr(total) & " forms initialized and closed.")
+    Exit Function
+Failed:
+    SmokeAllToolForms = SmokeResultLine("FAIL", CStr(formName), Err.Description)
+    SmokeCloseForm tool
 End Function
 
 Private Function SmokeStyleCleanupApplyCheck(ByVal repoRoot As String) As Variant
@@ -298,11 +410,8 @@ Private Function SmokeStyleCleanupApplyCheck(ByVal repoRoot As String) As Varian
 
     oldReturnSetting = GetReturnToMainAfterApplySetting()
     fixturePath = repoRoot & "\Testing Files\TTF-19_StyleCleanup.docx"
-    smokePath = Environ$("TEMP") & "\CleanupSuite_style_apply_smoke.docx"
+    smokePath = Environ$("TEMP") & "\" & CreateObject("Scripting.FileSystemObject").GetTempName & ".docx"
     If Len(Dir$(fixturePath)) = 0 Then Err.Raise vbObjectError + 1410, "SmokeStyleCleanupApplyCheck", "Style Cleanup fixture is missing."
-    On Error Resume Next
-    Kill smokePath
-    On Error GoTo Fail
     FileCopy fixturePath, smokePath
 
     Set originalDocument = ActiveDocument
@@ -490,6 +599,22 @@ Private Function SmokeCapitalizationCheck() As Variant
     SmokeRequireValue CStr(toolForm.SmokeSmartRepairText(ChrW$(8226) & " the origin of species")) = ChrW$(8226) & " The origin of species", _
         "Capitalization Fixer did not repair a lowercase sentence start after a bullet."
 
+    Dim nasaOCRBlock As String
+    nasaOCRBlock = _
+        "CORVALLIS, OR" & Chr$(11) & _
+        "PRECISION MEASUREMENTS AND INSTRUMENTS CORPORATION" & Chr$(11) & _
+        "MARIPOSA, CA" & Chr$(11) & _
+        "NORTHROP GRUMMAN (FORMERLY ORBITAL ATK)" & Chr$(11) & _
+        "NASA'S GLENN RESEARCH CENTER" & Chr$(11) & _
+        "UNIVERSITY OF CALIFORNIA, DAVIS"
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairText(nasaOCRBlock)) = nasaOCRBlock, _
+        "Capitalization Fixer partially title-cased a predominantly uppercase multiline OCR block."
+
+    Dim nasaOCRContinuousBlock As String
+    nasaOCRContinuousBlock = Replace(nasaOCRBlock & nasaOCRBlock, Chr$(11), "")
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairText(nasaOCRContinuousBlock)) = nasaOCRContinuousBlock, _
+        "Capitalization Fixer partially title-cased a long continuous uppercase OCR paragraph."
+
     SmokeRequireValue CStr(toolForm.SmokeSmartRepairText("Visit JW.Org, Example.COM, and Anything.BLAH.")) = _
         "Visit JW.org, Example.com, and Anything.blah.", _
         "Capitalization Fixer did not keep dot-attached website/domain segments lowercase."
@@ -499,6 +624,51 @@ Private Function SmokeCapitalizationCheck() As Variant
     SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("Resources at JW.Org and Example.COM")) = _
         "Resources at JW.org and Example.com", _
         "Capitalization Fixer changed a domain incorrectly inside a heading-style paragraph."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairText("Copy.AI and Example.COM")) = _
+        "Copy.ai and Example.com", _
+        "Capitalization Fixer restored a protected acronym inside a lowercase dotted identifier."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairTableText("Voice-Based Virtual Assistant", True)) = _
+        "Voice-Based Virtual Assistant", _
+        "Capitalization Fixer changed a valid title-cased hyphen compound inside a table."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairTableText("Research / Real-Time Knowledge", True)) = _
+        "Research / Real-Time Knowledge", _
+        "Capitalization Fixer changed a second valid title-cased hyphen compound inside a table."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairTableText("IBM watsonx", True)) = _
+        "IBM watsonx", _
+        "Capitalization Fixer changed a protected mixed-case product name inside a table."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairTableText("SAP HANA Cloud", True)) = _
+        "SAP HANA Cloud", _
+        "Capitalization Fixer changed protected acronyms inside a table."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("YEAR 1 " & ChrW$(8212) & " Foundations & Core Technical Skills")) = _
+        "YEAR 1 " & ChrW$(8212) & " Foundations & Core Technical Skills", _
+        "Capitalization Fixer changed an uppercase numbered heading label."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("Quarter 3 " & ChrW$(8212) & " Data Visualization & BI Tools")) = _
+        "Quarter 3 " & ChrW$(8212) & " Data Visualization & BI Tools", _
+        "Capitalization Fixer changed the protected BI acronym in a heading."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairListText("Power BI Essentials", True)) = _
+        "Power BI Essentials", _
+        "Capitalization Fixer treated a list item as a heading."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairListText("Build 2" & ChrW$(8211) & "3 ML portfolio projects", True)) = _
+        "Build 2" & ChrW$(8211) & "3 ML portfolio projects", _
+        "Capitalization Fixer title-cased words inside a technical list item."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairListText("Apply to 50" & ChrW$(8211) & "100 roles")) = _
+        "Apply to 50" & ChrW$(8211) & "100 roles", _
+        "Capitalization Fixer changed a word after a numeric range."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairListText("12" & ChrW$(8211) & "20 portfolio projects")) = _
+        "12" & ChrW$(8211) & "20 portfolio projects", _
+        "Capitalization Fixer capitalized a fragment after a leading numeric range."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairListText("3 capstone projects")) = _
+        "3 capstone projects", _
+        "Capitalization Fixer capitalized a fragment after a leading number."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairListText("Mastery of Python, SQL, ML, DL, Big Data, Cloud")) = _
+        "Mastery of Python, SQL, ML, DL, Big Data, Cloud", _
+        "Capitalization Fixer changed an expanded technical acronym."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairContinuationText("develop a portfolio of real-world projects,")) = _
+        "develop a portfolio of real-world projects,", _
+        "Capitalization Fixer capitalized a lowercase continuation after a comma."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairContinuationText("and achieve career readiness over three years.")) = _
+        "and achieve career readiness over three years.", _
+        "Capitalization Fixer capitalized a conjunction continuing the preceding paragraph."
     SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("Divine Hiddenness (weakened)")) = _
         "Divine Hiddenness (weakened)", _
         "Capitalization Fixer changed parenthetical wording while the subordinate option was off."
@@ -553,9 +723,48 @@ Private Function SmokeCapitalizationCheck() As Variant
     SmokeRequireValue CStr(toolForm.SmokeSmartRepairText("OpenAI uses GitLab, PowerShell, and macOS.")) = _
         "OpenAI uses GitLab, PowerShell, and macOS.", _
         "Capitalization Fixer changed an expanded protected mixed-case term."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairText("IBM uses SAP HANA, ML, LLM, NLP, ETL, and MLOps.")) = _
+        "IBM uses SAP HANA, ML, LLM, NLP, ETL, and MLOps.", _
+        "Capitalization Fixer changed an expanded AI or software acronym."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("TensorFlow, AutoML, DataRobot, and GenAI Tools")) = _
+        "TensorFlow, AutoML, DataRobot, and GenAI Tools", _
+        "Capitalization Fixer changed an expanded protected AI brand."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("Developer-Centered AI and Voice-Based Tools")) = _
+        "Developer-Centered AI and Voice-Based Tools", _
+        "Capitalization Fixer changed a valid hyphenated title-case heading."
     SmokeRequireValue CStr(toolForm.SmokeSmartRepairText("Meet at Main Ave. near the park.")) = _
         "Meet at Main Ave. near the park.", _
         "Capitalization Fixer treated an expanded abbreviation as a sentence ending."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("What is Love? 1 Cor 13:4-8")) = _
+        "What is love? 1 Cor 13:4-8", _
+        "Capitalization Fixer treated a cited question as a title instead of sentence case."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("What should we hate? Prov 6:16-19")) = _
+        "What should we hate? Prov 6:16-19", _
+        "Capitalization Fixer title-cased a second cited question."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("Do you love Jehovah?")) = _
+        "Do you love Jehovah?", _
+        "Capitalization Fixer lowercased a protected proper term in a question."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("Do you pray often to Him?")) = _
+        "Do you pray often to Him?", _
+        "Capitalization Fixer lowercased a short devotional pronoun in a question."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("What do you believe is ""The Truth""?")) = _
+        "What do you believe is ""The Truth""?", _
+        "Capitalization Fixer changed a quoted name or concept inside a question."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("Have you read Jehovah's Witnesses' publications?")) = _
+        "Have you read Jehovah's Witnesses' publications?", _
+        "Capitalization Fixer changed the protected Jehovah's Witnesses name."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairText("(i.e., Answering)")) = _
+        "(i.e., Answering)", _
+        "Capitalization Fixer capitalized the intrinsically lowercase i.e. abbreviation."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairText("What makes it true? (w26 Jan. p.27 par.1)")) = _
+        "What makes it true? (w26 Jan. p.27 par.1)", _
+        "Capitalization Fixer changed a recognizable publication reference after a question."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairText("Until that time, you both MUST agree to always endeavor to NEVER COMPROMISE THAT GOAL by developing a strong bond.")) = _
+        "Until that time, you both MUST agree to always endeavor to NEVER COMPROMISE THAT GOAL by developing a strong bond.", _
+        "Capitalization Fixer changed a long word inside an intentional all-caps emphasis run."
+    SmokeRequireValue CStr(toolForm.SmokeSmartRepairText("When danger has begun, STOP IT IMMEDIATELY!")) = _
+        "When danger has begun, STOP IT IMMEDIATELY!", _
+        "Capitalization Fixer changed a long word beside short all-caps emphasis."
     SmokeRequireValue CStr(toolForm.SmokeSmartRepairHeadingText("Heading (unfinished words")) = _
         "Heading (unfinished words", _
         "Capitalization Fixer changed unmatched parenthetical wording."
@@ -586,7 +795,7 @@ Private Function SmokeCapitalizationCheck() As Variant
                       toolForm.Controls("chkHeadingParentheses").Left > toolForm.Controls("chkSmartSentences").Left, _
         "Capitalization Custom choices are not arranged in two columns."
 
-    SmokeCapitalizationCheck = SmokeResultLine("PASS", "Capitalization Fixer", "Two-column Custom layout, mixed-case headings, expanded protection packs, possessives, quote boundaries, lowercase domains, and safe heading bypass passed.")
+    SmokeCapitalizationCheck = SmokeResultLine("PASS", "Capitalization Fixer", "Questions, references, abbreviations, acronyms, mixed-case brands, table text, hyphenated headings, emphasis, quotes, and lowercase dotted identifiers passed.")
     GoTo CleanUp
 
 Fail:
@@ -728,6 +937,56 @@ CleanUp:
     End If
     Set gPreviewActionPanel = Nothing
     SmokeCloseForm toolForm
+    On Error GoTo 0
+End Function
+
+Private Function SmokeCleanupTargetDocumentCheck() As Variant
+    Dim originalDocument As Document
+    Dim targetDocument As Document
+    Dim otherDocument As Document
+    Dim targetName As String
+
+    On Error GoTo Fail
+    If Documents.Count > 0 Then Set originalDocument = ActiveDocument
+
+    Set targetDocument = Documents.Add
+    targetDocument.Content.Text = "CleanupSuite target document" & vbCr
+    targetDocument.Activate
+    targetName = targetDocument.Name
+
+    SmokeRequireValue CaptureCleanupTargetDocument(), _
+        "CleanupSuite could not capture the document where it was started."
+    SmokeRequireValue CleanupTargetDocumentIsActive(), _
+        "The captured CleanupSuite document was not active immediately after capture."
+
+    Set otherDocument = Documents.Add
+    otherDocument.Content.Text = "Other open document" & vbCr
+    otherDocument.Activate
+
+    SmokeRequireValue Not CleanupTargetDocumentIsActive(), _
+        "The two-document fixture did not switch away from the captured target."
+    SmokeRequireValue CleanupTargetDocumentName() = targetName, _
+        "CleanupSuite lost the captured target after another document became active."
+    SmokeRequireValue ActivateCleanupTargetDocument(False), _
+        "CleanupSuite could not reactivate the document where it was started."
+    SmokeRequireValue ActiveDocument Is targetDocument, _
+        "CleanupSuite reactivated the wrong document."
+    SmokeRequireValue ActiveWindow.Document Is targetDocument, _
+        "CleanupSuite reactivated the target document in the wrong Word window."
+
+    SmokeCleanupTargetDocumentCheck = SmokeResultLine("PASS", "Document Targeting", _
+        "CleanupSuite kept the launch document bound while another document was open and active.")
+    GoTo CleanUp
+
+Fail:
+    SmokeCleanupTargetDocumentCheck = SmokeResultLine("FAIL", "Document Targeting", Err.Description)
+
+CleanUp:
+    On Error Resume Next
+    ClearCleanupTargetDocument
+    If Not otherDocument Is Nothing Then otherDocument.Close SaveChanges:=wdDoNotSaveChanges
+    If Not targetDocument Is Nothing Then targetDocument.Close SaveChanges:=wdDoNotSaveChanges
+    If Not originalDocument Is Nothing Then originalDocument.Activate
     On Error GoTo 0
 End Function
 

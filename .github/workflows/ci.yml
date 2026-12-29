@@ -23,7 +23,9 @@ jobs:
         run: python assemble.py
 
       - name: Run regression tests
-        run: python -m unittest discover -s tests
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pytest -q
 
       - name: Confirm generated bundles are current
         run: git diff --exit-code -- VBA_Cleanup_tool.txt "Practice - Try CleanupSuite Here/VBA_Cleanup_tool.txt"
